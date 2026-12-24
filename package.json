@@ -1,0 +1,10 @@
+{
+  "name": "hearth-app",
+  "private": true,
+  "type": "module",
+  "description": "Amber's library PWA — static, offline-first, GitHub Pages ready.",
+  "scripts": {
+    "test": "node --test tests/hearth.test.mjs",
+    "serve": "python3 -m http.server 4173"
+  }
+}
