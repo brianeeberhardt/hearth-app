@@ -8,10 +8,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Hearth" />
     <meta name="theme-color" content="#14110e" />
+    <meta name="description" content="Amber's library — catalog books, track reading, and remember who has what." />
     <title>Hearth</title>
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
@@ -25,11 +26,11 @@
           <p>Amber’s library · Ada on the desk</p>
         </div>
         <div class="top-actions">
-          <button class="pill gold" id="addBtn">Add</button>
+          <button class="pill gold" id="addBtn" type="button">Add</button>
         </div>
       </header>
-      <div class="search-wrap">
-        <input class="search" id="searchBox" type="search" placeholder="Search title, author, ISBN, person…" />
+      <div class="search-wrap" id="searchWrap">
+        <input class="search" id="searchBox" type="search" placeholder="Ask Ada or search title, author, ISBN…" autocomplete="off" />
       </div>
       <main class="main">
         <section class="screen" id="home"></section>
@@ -38,17 +39,32 @@
         <section class="screen hidden" id="peopleView"></section>
         <section class="screen hidden" id="settingsView"></section>
       </main>
-      <nav class="nav">
-        <button class="on" data-view="home"><span class="glyph">▣</span>Shelf</button>
-        <button data-view="loans"><span class="glyph">↗</span>Loans</button>
-        <button data-view="stats"><span class="glyph">◍</span>Stats</button>
-        <button data-view="people"><span class="glyph">☺</span>People</button>
-        <button data-view="settings"><span class="glyph">⚙</span>Data</button>
+      <nav class="nav" aria-label="Hearth">
+        <button class="on" data-view="home" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V6.5A1.5 1.5 0 0 1 5.5 5H10v14H5.5A1.5 1.5 0 0 1 4 17.5V19zm6 0V5h4.5A1.5 1.5 0 0 1 16 6.5V19h-6zm6 0V8h2.5A1.5 1.5 0 0 1 20 9.5V19h-4z"/></svg>
+          Shelf
+        </button>
+        <button data-view="loans" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-2.2-2.2 1.4-1.4L21.8 8l-4.6 4.6-1.4-1.4L18 9H7V7zm10 10H6l2.2 2.2-1.4 1.4L2.2 16l4.6-4.6 1.4 1.4L6 15h11v2z"/></svg>
+          Loans
+        </button>
+        <button data-view="stats" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9h3v10H5zm5.5 0V5h3v14h-3zM16 19v-7h3v7h-3z"/></svg>
+          Stats
+        </button>
+        <button data-view="people" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 2c-3.4 0-7 1.7-7 4v1h14v-1c0-2.3-3.6-4-7-4z"/></svg>
+          People
+        </button>
+        <button data-view="settings" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h10v2H4v-2z"/></svg>
+          Data
+        </button>
       </nav>
     </div>
-    <div class="sheet" id="sheet"><div class="sheet-card" id="sheetBody"></div></div>
-    <div class="toast" id="toast"></div>
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="./app.js"></script>
+    <div class="sheet" id="sheet" aria-hidden="true"><div class="sheet-card" id="sheetBody"></div></div>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="./vendor/html5-qrcode.min.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

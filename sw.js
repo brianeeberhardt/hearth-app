@@ -1,5 +1,25 @@
-const CACHE = "hearth-v1";
-const PRECACHE = ["./index.html", "./styles.css", "./app.js", "./manifest.json", "./icons/icon.svg"];
+const CACHE = "hearth-v4";
+const PRECACHE = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./manifest.json",
+  "./icons/icon.svg",
+  "./icons/apple-touch-icon.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./vendor/html5-qrcode.min.js",
+  "./js/model.js",
+  "./js/db.js",
+  "./js/catalog.js",
+  "./js/covers.js",
+  "./js/backup.js",
+  "./js/sample.js",
+  "./js/scanner.js",
+  "./js/ada.js",
+  "./js/discover.js",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -14,17 +34,19 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  const url = new URL(req.url);
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetched = fetch(req)
         .then((res) => {
-          if (res.ok && new URL(req.url).origin === location.origin) {
+          if (res.ok && url.origin === location.origin) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(req, copy));
           }
           return res;
         })
         .catch(() => cached);
+      if (url.origin !== location.origin) return fetched.catch(() => cached);
       return cached || fetched;
     })
   );
