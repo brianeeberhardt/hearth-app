@@ -3,14 +3,54 @@ export const SPLASH_TITLE = "THE HEARTH";
 export const SPLASH_TOP = ["T", "H", "E"];
 export const SPLASH_HERO = ["H", "E", "A", "R", "T", "H"];
 export const SPLASH_LETTERS = [...SPLASH_TOP, ...SPLASH_HERO];
-export const SPLASH_FULL_MS = 3100;
+export const SPLASH_FULL_MS = 3200;
 export const SPLASH_REDUCED_MS = 800;
 export const SPLASH_SKIP_MS = 220;
-export const SPLASH_BEAT_CLOSE_MS = 1200;
-export const SPLASH_BEAT_SHELVE_MS = 1580;
-export const SPLASH_BEAT_DOORS_MS = 2200;
+export const SPLASH_BEAT_CLOSE_MS = 1300;
+export const SPLASH_BEAT_SHELVE_MS = 1760;
+export const SPLASH_BEAT_DOORS_MS = 2300;
 
-const SPINE_TONES = ["burgundy", "gold", "sage", "slate", "espresso", "parchment", "clay", "ink", "moss"];
+export const SPLASH_GLYPH_PARTS = {
+  T: [
+    { role: "cross", orient: "h" },
+    { role: "stem", orient: "v" },
+  ],
+  H: [
+    { role: "pillar-left", orient: "v" },
+    { role: "cross", orient: "h" },
+    { role: "pillar-right", orient: "v" },
+  ],
+  E: [
+    { role: "spine", orient: "v" },
+    { role: "bar-top", orient: "h" },
+    { role: "bar-mid", orient: "h" },
+    { role: "bar-bottom", orient: "h" },
+  ],
+  A: [
+    { role: "leg-left", orient: "lean-left" },
+    { role: "cross", orient: "h" },
+    { role: "leg-right", orient: "lean-right" },
+  ],
+  R: [
+    { role: "spine", orient: "v" },
+    { role: "bar-top", orient: "h" },
+    { role: "loop-right", orient: "v" },
+    { role: "bar-mid", orient: "h" },
+    { role: "leg", orient: "lean-right" },
+  ],
+};
+
+const SPINE_TONES = ["clay", "gold", "sage", "slate", "leather", "burgundy", "cream", "moss", "ink"];
+
+export function splashTomes() {
+  const tomes = [];
+  for (const letter of SPLASH_LETTERS) {
+    for (const part of SPLASH_GLYPH_PARTS[letter]) {
+      tomes.push({ letter, ...part, index: tomes.length, tone: SPINE_TONES[tomes.length % SPINE_TONES.length] });
+    }
+  }
+  return tomes;
+}
 
 export function prefersReducedMotion(matchMediaFn = globalThis.matchMedia) {
   if (typeof matchMediaFn !== "function") return false;
@@ -43,79 +83,88 @@ export function splashPlan({ reducedMotion = false } = {}) {
   return { mode: "full", durationMs: SPLASH_FULL_MS };
 }
 
-function bookMarkup(letter, index, row) {
-  const delay = `${index * 55}ms`;
-  const flutter = `${index * 48}ms`;
-  return `<div class="splash-book splash-book-${row}" data-splash-letter="${letter}" data-row="${row}" data-tone="${SPINE_TONES[index]}" style="--i:${index};--float-delay:${delay};--flutter-delay:${flutter}">
-    <div class="splash-volume">
-      <div class="splash-board"></div>
-      <div class="splash-spread">
-        <div class="splash-leaf splash-leaf-left"><span class="splash-rule"></span></div>
-        <div class="splash-gutter"></div>
-        <div class="splash-leaf splash-leaf-right"><span class="splash-letter">${letter}</span></div>
-      </div>
-      <div class="splash-flutter splash-flutter-a"></div>
-      <div class="splash-flutter splash-flutter-b"></div>
-      <div class="splash-flutter splash-flutter-c"></div>
-      <div class="splash-front"></div>
-      <div class="splash-spine"><span>${letter}</span></div>
-    </div>
+function tomeMarkup(tome) {
+  const delay = `${(tome.index % 8) * 36}ms`;
+  const flutter = `${(tome.index % 10) * 22}ms`;
+  return `<span class="splash-tome splash-tome-${tome.orient}" data-tome="${tome.index}" data-role="${tome.role}" data-orient="${tome.orient}" data-tone="${tome.tone}" style="--i:${tome.index};--float-delay:${delay};--flutter-delay:${flutter}">
+    <i class="splash-tome-cover"></i>
+    <i class="splash-tome-pages"></i>
+    <i class="splash-tome-gilt"></i>
+    <i class="splash-tome-leaf splash-tome-leaf-a"></i>
+    <i class="splash-tome-leaf splash-tome-leaf-b"></i>
+  </span>`;
+}
+
+function glyphMarkup(letter, glyphIndex, row, tomes) {
+  const delay = `${glyphIndex * 70}ms`;
+  return `<div class="splash-glyph splash-glyph-${row}" data-splash-letter="${letter}" data-row="${row}" style="--g:${glyphIndex};--float-delay:${delay}">
+    ${tomes.map(tomeMarkup).join("")}
   </div>`;
 }
 
 function neighborMarkup(side) {
   const tones = side === "left"
-    ? ["#5a3228", "#3d4a3a", "#6a5438", "#4a3024", "#7a6244", "#3a4658"]
-    : ["#6a3a30", "#4a4030", "#2f3d48", "#5a4634", "#3d4a3a", "#6a5438"];
+    ? ["#4a3525", "#3d4a3a", "#6a5438", "#8b5a3c"]
+    : ["#6a3a30", "#4a4030", "#2f3d48", "#5a4634"];
   return tones
-    .map((color, i) => `<span class="splash-neighbor" style="--n:${i};--h:${62 + ((i * 7) % 22)}px;background:${color}"></span>`)
+    .map((color, i) => `<span class="splash-neighbor" style="--n:${i};--h:${58 + ((i * 7) % 18)}px;background:${color}"></span>`)
     .join("");
 }
 
-function slotMarkup(letter, index) {
-  return `<span class="splash-slot" data-slot-letter="${letter}" data-tone="${SPINE_TONES[index]}" style="--i:${index}"><i>${letter}</i></span>`;
+function slotMarkup(tome) {
+  return `<span class="splash-slot" data-slot="${tome.index}" data-tone="${tome.tone}" style="--i:${tome.index}"></span>`;
 }
 
 function moteMarkup() {
-  return Array.from({ length: 18 }, (_, i) => `<span class="splash-mote" style="--m:${i}"></span>`).join("");
+  return Array.from({ length: 20 }, (_, i) => `<span class="splash-mote" style="--m:${i}"></span>`).join("");
 }
 
-function doorMarkup(side) {
-  const slots = side === "left" ? SPLASH_LETTERS.slice(0, 5) : SPLASH_LETTERS.slice(5);
-  const offset = side === "left" ? 0 : 5;
+function doorMarkup(side, tomes) {
+  const top = side === "left" ? tomes.slice(0, 8) : tomes.slice(15, 22);
+  const low = side === "left" ? tomes.slice(8, 15) : tomes.slice(22);
   return `<div class="splash-door splash-door-${side}">
     <div class="splash-case-crown"></div>
     <div class="splash-shelf-row">
       ${neighborMarkup(side)}
-      ${slots.map((letter, i) => slotMarkup(letter, offset + i)).join("")}
+      ${top.map(slotMarkup).join("")}
     </div>
     <div class="splash-shelf-board"></div>
     <div class="splash-shelf-row splash-shelf-row-low">
       ${neighborMarkup(side === "left" ? "right" : "left")}
+      ${low.map(slotMarkup).join("")}
     </div>
     <div class="splash-shelf-board"></div>
   </div>`;
 }
 
 export function splashMarkup() {
+  const tomes = splashTomes();
+  let cursor = 0;
+  const take = (letter) => {
+    const count = SPLASH_GLYPH_PARTS[letter].length;
+    const slice = tomes.slice(cursor, cursor + count);
+    cursor += count;
+    return slice;
+  };
+
   return `<div class="splash-vignette"></div>
     <div class="splash-glow"></div>
     <div class="splash-motes" aria-hidden="true">${moteMarkup()}</div>
     <div class="splash-stage">
       <div class="splash-books" role="img" aria-label="The Hearth">
         <div class="splash-row splash-row-top">
-          ${SPLASH_TOP.map((letter, i) => bookMarkup(letter, i, "top")).join("")}
+          ${SPLASH_TOP.map((letter, i) => glyphMarkup(letter, i, "top", take(letter))).join("")}
         </div>
         <div class="splash-row splash-row-hero">
-          ${SPLASH_HERO.map((letter, i) => bookMarkup(letter, i + 3, "hero")).join("")}
+          ${SPLASH_HERO.map((letter, i) => glyphMarkup(letter, i + 3, "hero", take(letter))).join("")}
         </div>
       </div>
       <p class="splash-sub">Amber's Library</p>
       <p class="splash-skip">Tap to skip</p>
     </div>
     <div class="splash-case" aria-hidden="true">
-      ${doorMarkup("left")}
-      ${doorMarkup("right")}
+      ${doorMarkup("left", tomes)}
+      ${doorMarkup("right", tomes)}
       <div class="splash-seam"></div>
     </div>
     <div class="splash-crest" aria-hidden="true">

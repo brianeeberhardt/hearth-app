@@ -62,20 +62,36 @@ async function run() {
     const page = await context.newPage();
     attachErrors(page, errors);
     await page.goto(BASE, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#splash:not([hidden]) .splash-book", { timeout: 4000 });
+    await page.waitForSelector("#splash:not([hidden]) .splash-glyph", { timeout: 4000 });
     const letters = await page.$$eval("[data-splash-letter]", (els) => els.map((el) => el.dataset.splashLetter).join(""));
-    if (letters !== "THEHEARTH") throw new Error("Expected THEHEARTH books, got " + letters);
-    const count = await page.locator("[data-splash-letter]").count();
-    if (count !== 9) throw new Error("Expected 9 splash books, got " + count);
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: "/opt/cursor/artifacts/splash_the_hearth.png" });
-    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-shelving"), null, { timeout: 2500 });
-    await page.waitForTimeout(280);
+    if (letters !== "THEHEARTH") throw new Error("Expected THEHEARTH glyphs, got " + letters);
+    const glyphCount = await page.locator("[data-splash-letter]").count();
+    if (glyphCount !== 9) throw new Error("Expected 9 splash letter sculptures, got " + glyphCount);
+    const tomeCount = await page.locator("[data-tome]").count();
+    if (tomeCount < 29) throw new Error("Expected stacked sculpture books, got " + tomeCount);
+    const printedLetters = await page.locator(".splash-letter").count();
+    if (printedLetters !== 0) throw new Error("Splash still prints letters on pages");
+    const topT = await page.$$eval(".splash-row-top [data-splash-letter='T'] [data-role]", (els) => els.map((el) => el.dataset.role).join(","));
+    const heroT = await page.$$eval(".splash-row-hero [data-splash-letter='T'] [data-role]", (els) => els.map((el) => el.dataset.role).join(","));
+    if (topT !== "cross,stem" || heroT !== "cross,stem") throw new Error("T is not sculpted from stacked books: " + topT + " / " + heroT);
+    const heroH = await page.$$eval(".splash-row-hero [data-splash-letter='H'] [data-role]", (els) => els.map((el) => el.dataset.role).join("|"));
+    if (heroH !== "pillar-left|cross|pillar-right|pillar-left|cross|pillar-right") {
+      throw new Error("H is not sculpted from stacked books: " + heroH);
+    }
+    const sculptureBox = await page.locator(".splash-books").boundingBox();
+    if (!sculptureBox) throw new Error("Book sculpture missing");
+    if (sculptureBox.x < 0 || sculptureBox.x + sculptureBox.width > 390) {
+      throw new Error("THE HEARTH sculpture clips at iPhone width");
+    }
+    await page.waitForTimeout(780);
+    await page.screenshot({ path: "/opt/cursor/artifacts/splash_the_hearth_sculpture.png" });
+    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-shelving"), null, { timeout: 2800 });
+    await page.waitForTimeout(340);
     await page.screenshot({ path: "/opt/cursor/artifacts/splash_shelving.png" });
-    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-opening"), null, { timeout: 2000 });
+    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-opening"), null, { timeout: 2200 });
     await page.waitForTimeout(360);
     await page.screenshot({ path: "/opt/cursor/artifacts/splash_doors_open.png" });
-    await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2500 });
+    await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2800 });
     await page.waitForSelector("#home", { timeout: 2000 });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(400);
@@ -92,7 +108,7 @@ async function run() {
     await skipPage.close();
     await page.locator(".nav button[data-view=settings]").click();
     await page.getByRole("button", { name: "Replay Opening" }).click();
-    await page.waitForSelector("#splash:not([hidden]) .splash-book", { timeout: 3000 });
+    await page.waitForSelector("#splash:not([hidden]) .splash-glyph", { timeout: 3000 });
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2000 });
     await assertNoOverflow(page);
