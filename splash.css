@@ -15,19 +15,19 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 70% 55% at 50% 36%, rgba(196, 165, 116, 0.2), transparent 62%),
-    radial-gradient(ellipse 90% 80% at 50% 100%, rgba(139, 90, 60, 0.2), transparent 55%),
+    radial-gradient(ellipse 70% 55% at 50% 34%, rgba(196, 165, 116, 0.22), transparent 62%),
+    radial-gradient(ellipse 90% 80% at 50% 100%, rgba(139, 90, 60, 0.22), transparent 55%),
     radial-gradient(circle at 50% 50%, transparent 42%, rgba(8, 6, 5, 0.9) 100%);
   pointer-events: none;
 }
 .splash-glow {
   position: absolute;
-  width: 260px;
-  height: 260px;
+  width: 280px;
+  height: 280px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(226, 199, 154, 0.24), transparent 68%);
+  background: radial-gradient(circle, rgba(226, 199, 154, 0.26), transparent 68%);
   filter: blur(10px);
-  top: 26%;
+  top: 22%;
   pointer-events: none;
   animation: splash-glow 2.8s ease-in-out both;
 }
@@ -39,45 +39,53 @@
   border-radius: 50%;
   background: var(--gold-2);
   opacity: 0;
-  left: calc(8% + (var(--m) * 5.6%));
-  top: calc(16% + (var(--m) * 3.2%));
+  left: calc(6% + (var(--m) * 5.1%));
+  top: calc(14% + (var(--m) * 3.1%));
   box-shadow: 0 0 8px rgba(226, 199, 154, 0.7);
   animation: splash-mote 3.2s ease-in-out infinite;
-  animation-delay: calc(var(--m) * -180ms);
+  animation-delay: calc(var(--m) * -160ms);
 }
 .splash-stage {
   position: relative;
-  z-index: 2;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: calc(24px + var(--safe-t)) 10px 24px;
+  gap: 14px;
+  padding: calc(28px + var(--safe-t)) 8px 24px;
   width: min(100%, 420px);
 }
 .splash-books {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  perspective: 1100px;
+  transform-style: preserve-3d;
+}
+.splash-row {
+  display: flex;
   justify-content: center;
   align-items: flex-end;
   gap: 5px;
-  min-height: 148px;
-  perspective: 1000px;
-  transform-style: preserve-3d;
 }
+.splash-row-top { gap: 7px; }
 .splash-book {
-  width: 58px;
-  height: 86px;
   transform-style: preserve-3d;
-  animation: splash-float 2.4s ease-in-out infinite;
+  animation: splash-float 2.3s ease-in-out infinite;
   animation-delay: var(--float-delay);
-  transition: width 0.35s ease;
 }
-.splash-book:nth-child(1) { transform: translateY(12px) rotate(-8deg); }
-.splash-book:nth-child(2) { transform: translateY(5px) rotate(-4deg); }
-.splash-book:nth-child(3) { transform: translateY(0) rotate(-1deg); }
-.splash-book:nth-child(4) { transform: translateY(0) rotate(1deg); }
-.splash-book:nth-child(5) { transform: translateY(5px) rotate(4deg); }
-.splash-book:nth-child(6) { transform: translateY(12px) rotate(8deg); }
+.splash-book-top { width: 46px; height: 68px; }
+.splash-book-hero { width: 54px; height: 82px; }
+.splash-row-top .splash-book:nth-child(1) { transform: translateY(8px) rotate(-8deg); }
+.splash-row-top .splash-book:nth-child(2) { transform: translateY(0) rotate(0deg); }
+.splash-row-top .splash-book:nth-child(3) { transform: translateY(8px) rotate(8deg); }
+.splash-row-hero .splash-book:nth-child(1) { transform: translateY(10px) rotate(-7deg); }
+.splash-row-hero .splash-book:nth-child(2) { transform: translateY(4px) rotate(-4deg); }
+.splash-row-hero .splash-book:nth-child(3) { transform: translateY(0) rotate(-1deg); }
+.splash-row-hero .splash-book:nth-child(4) { transform: translateY(0) rotate(1deg); }
+.splash-row-hero .splash-book:nth-child(5) { transform: translateY(4px) rotate(4deg); }
+.splash-row-hero .splash-book:nth-child(6) { transform: translateY(10px) rotate(7deg); }
 .splash-volume {
   position: relative;
   width: 100%;
@@ -86,7 +94,7 @@
 }
 .splash-board {
   position: absolute;
-  inset: -3px -4px -4px;
+  inset: -3px -3px -4px;
   border-radius: 3px 6px 6px 3px;
   background: linear-gradient(90deg, #3a2418, #5c3a26 45%, #2a1a12);
   box-shadow: 0 12px 20px rgba(0, 0, 0, 0.38);
@@ -104,16 +112,18 @@
     linear-gradient(90deg, rgba(90, 60, 30, 0.16), transparent 18%),
     linear-gradient(180deg, #f7eedb, #ead7b4);
   box-shadow: inset 0 0 0 1px rgba(196, 165, 116, 0.28);
+  animation: splash-breathe 2.1s ease-in-out infinite;
+  animation-delay: var(--float-delay);
 }
 .splash-leaf-left {
   border-radius: 2px 0 0 2px;
   transform-origin: right center;
-  transform: rotateY(16deg);
+  transform: rotateY(18deg);
 }
 .splash-leaf-right {
   border-radius: 0 2px 2px 0;
   transform-origin: left center;
-  transform: rotateY(-16deg);
+  transform: rotateY(-18deg);
   display: grid;
   place-items: center;
 }
@@ -123,16 +133,17 @@
 }
 .splash-rule {
   position: absolute;
-  inset: 8px 5px;
+  inset: 7px 4px;
   border: 1px solid rgba(139, 90, 60, 0.16);
 }
 .splash-letter {
   font-family: Fraunces, Georgia, serif;
   font-weight: 600;
-  font-size: 22px;
   color: #7a5424;
   text-shadow: 0 0 10px rgba(226, 199, 154, 0.7), 0 1px 0 #f8efd8;
 }
+.splash-book-top .splash-letter { font-size: 18px; }
+.splash-book-hero .splash-letter { font-size: 22px; }
 .splash-flutter,
 .splash-front,
 .splash-spine {
@@ -154,7 +165,6 @@
   transform-origin: left center;
   transform: rotateY(-112deg);
   opacity: 0.92;
-  box-shadow: inset 8px 0 12px rgba(0, 0, 0, 0.28);
 }
 .splash-spine {
   display: grid;
@@ -162,24 +172,41 @@
   opacity: 0;
   color: var(--gold-2);
   font-family: Fraunces, Georgia, serif;
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  letter-spacing: 0.06em;
   box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.08), 2px 8px 14px rgba(0, 0, 0, 0.35);
 }
 .splash-book[data-tone="burgundy"] .splash-spine,
-.splash-book[data-tone="burgundy"] .splash-front { background: linear-gradient(90deg, #6a3030, #8b4540 55%, #4a2220); }
+.splash-book[data-tone="burgundy"] .splash-front,
+.splash-slot[data-tone="burgundy"] { background: linear-gradient(90deg, #6a3030, #8b4540 55%, #4a2220); }
 .splash-book[data-tone="gold"] .splash-spine,
-.splash-book[data-tone="gold"] .splash-front { background: linear-gradient(90deg, #8a6a38, #c4a574 55%, #6a5028); }
+.splash-book[data-tone="gold"] .splash-front,
+.splash-slot[data-tone="gold"] { background: linear-gradient(90deg, #8a6a38, #c4a574 55%, #6a5028); }
 .splash-book[data-tone="sage"] .splash-spine,
-.splash-book[data-tone="sage"] .splash-front { background: linear-gradient(90deg, #3d5340, #7d9b6f 55%, #2c3c30); }
+.splash-book[data-tone="sage"] .splash-front,
+.splash-slot[data-tone="sage"] { background: linear-gradient(90deg, #3d5340, #7d9b6f 55%, #2c3c30); }
 .splash-book[data-tone="slate"] .splash-spine,
-.splash-book[data-tone="slate"] .splash-front { background: linear-gradient(90deg, #3a4c62, #6e8cae 55%, #2a3848); }
+.splash-book[data-tone="slate"] .splash-front,
+.splash-slot[data-tone="slate"] { background: linear-gradient(90deg, #3a4c62, #6e8cae 55%, #2a3848); }
 .splash-book[data-tone="espresso"] .splash-spine,
-.splash-book[data-tone="espresso"] .splash-front { background: linear-gradient(90deg, #2a1c14, #5a3a28 55%, #1a120e); }
+.splash-book[data-tone="espresso"] .splash-front,
+.splash-slot[data-tone="espresso"] { background: linear-gradient(90deg, #2a1c14, #5a3a28 55%, #1a120e); }
 .splash-book[data-tone="parchment"] .splash-spine,
-.splash-book[data-tone="parchment"] .splash-front { background: linear-gradient(90deg, #cbb892, #e6d3ae 55%, #b39a72); }
+.splash-book[data-tone="parchment"] .splash-front,
+.splash-slot[data-tone="parchment"] { background: linear-gradient(90deg, #cbb892, #e6d3ae 55%, #b39a72); }
+.splash-book[data-tone="clay"] .splash-spine,
+.splash-book[data-tone="clay"] .splash-front,
+.splash-slot[data-tone="clay"] { background: linear-gradient(90deg, #6a4030, #8b5a3c 55%, #4a2c20); }
+.splash-book[data-tone="ink"] .splash-spine,
+.splash-book[data-tone="ink"] .splash-front,
+.splash-slot[data-tone="ink"] { background: linear-gradient(90deg, #243044, #3d5270 55%, #1a2434); }
+.splash-book[data-tone="moss"] .splash-spine,
+.splash-book[data-tone="moss"] .splash-front,
+.splash-slot[data-tone="moss"] { background: linear-gradient(90deg, #314032, #5d7358 55%, #243028); }
 .splash-book[data-tone="gold"] .splash-spine,
-.splash-book[data-tone="parchment"] .splash-spine { color: #1a140e; }
+.splash-book[data-tone="parchment"] .splash-spine,
+.splash-slot[data-tone="gold"] i,
+.splash-slot[data-tone="parchment"] i { color: #1a140e; }
 .splash-sub {
   font-family: Fraunces, Georgia, serif;
   color: var(--gold-2);
@@ -195,42 +222,95 @@
   opacity: 0;
   animation: splash-sub 0.6s ease 0.8s forwards;
 }
-.splash-shelf {
+.splash-case {
   position: absolute;
-  left: 50%;
-  bottom: calc(36px + var(--safe-b));
-  width: min(92%, 380px);
-  transform: translateX(-50%) translateY(24px);
-  opacity: 0;
+  inset: 0;
   z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  opacity: 0;
+  pointer-events: none;
+  perspective: 1200px;
 }
-.splash-shelf-books {
+.splash-door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px 10px calc(22px + var(--safe-b));
+  background:
+    linear-gradient(180deg, rgba(42, 28, 18, 0.2), rgba(20, 14, 10, 0.92)),
+    repeating-linear-gradient(90deg, #3a2618 0 18px, #322014 18px 20px);
+  box-shadow: inset 0 0 0 8px #2a1c12, inset 0 0 40px rgba(0, 0, 0, 0.35);
+  transform-style: preserve-3d;
+}
+.splash-door-left { transform-origin: left center; border-right: 1px solid rgba(226, 199, 154, 0.18); }
+.splash-door-right { transform-origin: right center; border-left: 1px solid rgba(226, 199, 154, 0.18); }
+.splash-case-crown {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  background: linear-gradient(180deg, #6a4a30, #3a281c);
+}
+.splash-shelf-row {
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 3px;
-  height: 96px;
-  padding: 0 10px;
+  min-height: 92px;
+  padding: 0 4px;
 }
+.splash-shelf-row-low { min-height: 78px; }
 .splash-neighbor {
-  width: 16px;
+  width: 13px;
+  height: var(--h);
   border-radius: 2px 3px 0 0;
   box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.06);
 }
-.splash-neighbor-n1 { height: 70px; background: #5a3228; }
-.splash-neighbor-n2 { height: 82px; background: #3d4a3a; }
-.splash-neighbor-n3 { height: 64px; background: #6a5438; }
-.splash-neighbor-n4 { height: 90px; width: 118px; background: transparent; }
-.splash-neighbor-n5 { height: 74px; background: #3a4658; }
-.splash-neighbor-n6 { height: 80px; background: #4a3024; }
-.splash-neighbor-n7 { height: 66px; background: #7a6244; }
+.splash-slot {
+  width: 18px;
+  height: 78px;
+  border-radius: 2px 3px 0 0;
+  display: grid;
+  place-items: center;
+  opacity: 0.18;
+  box-shadow: inset 0 0 0 1px rgba(226, 199, 154, 0.18);
+}
+.splash-slot i {
+  font-style: normal;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 10px;
+  color: var(--gold-2);
+  opacity: 0;
+}
 .splash-shelf-board {
-  height: 14px;
+  height: 12px;
+  margin: 0 0 10px;
   border-radius: 2px;
   background: linear-gradient(180deg, #6a4a30, #3a281c);
-  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(226, 199, 154, 0.25);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(226, 199, 154, 0.25);
 }
-.splash-crest { display: none; position: relative; z-index: 2; text-align: center; }
+.splash-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 10px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, rgba(226, 199, 154, 0.0), transparent);
+  pointer-events: none;
+}
+.splash-crest { display: none; position: relative; z-index: 5; text-align: center; }
+.splash-crest-kicker {
+  font-family: Fraunces, Georgia, serif;
+  color: var(--gold);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
 .splash-crest-mark {
   font-family: Fraunces, Georgia, serif;
   font-size: 48px;
@@ -239,57 +319,70 @@
   color: var(--gold-2);
 }
 
-.splash.is-closing .splash-book { animation: none; }
+.splash.is-closing .splash-book,
+.splash.is-closing .splash-leaf { animation: none; }
 .splash.is-closing .splash-front {
-  animation: splash-cover-close 0.4s ease forwards;
+  animation: splash-cover-close 0.34s ease forwards;
   animation-delay: var(--flutter-delay);
 }
 .splash.is-closing .splash-leaf-left,
 .splash.is-closing .splash-leaf-right {
-  animation: splash-page-close 0.4s ease forwards;
+  animation: splash-page-close 0.34s ease forwards;
   animation-delay: var(--flutter-delay);
 }
 .splash.is-closing .splash-flutter-a {
-  animation: splash-flutter 0.34s ease forwards;
+  animation: splash-flutter 0.3s ease forwards;
   animation-delay: var(--flutter-delay);
 }
 .splash.is-closing .splash-flutter-b {
-  animation: splash-flutter 0.34s ease forwards;
-  animation-delay: calc(var(--flutter-delay) + 35ms);
+  animation: splash-flutter 0.3s ease forwards;
+  animation-delay: calc(var(--flutter-delay) + 30ms);
 }
 .splash.is-closing .splash-flutter-c {
-  animation: splash-flutter 0.34s ease forwards;
-  animation-delay: calc(var(--flutter-delay) + 70ms);
+  animation: splash-flutter 0.3s ease forwards;
+  animation-delay: calc(var(--flutter-delay) + 60ms);
 }
 .splash.is-closing .splash-letter {
-  animation: splash-letter-out 0.24s ease forwards;
+  animation: splash-letter-out 0.2s ease forwards;
   animation-delay: var(--flutter-delay);
 }
 .splash.is-closing .splash-spread,
 .splash.is-closing .splash-board {
-  animation: splash-spread-out 0.28s ease forwards;
-  animation-delay: calc(var(--flutter-delay) + 160ms);
+  animation: splash-spread-out 0.24s ease forwards;
+  animation-delay: calc(var(--flutter-delay) + 140ms);
 }
 .splash.is-closing .splash-spine {
-  animation: splash-spine-in 0.28s ease forwards;
-  animation-delay: calc(var(--flutter-delay) + 180ms);
+  animation: splash-spine-in 0.24s ease forwards;
+  animation-delay: calc(var(--flutter-delay) + 150ms);
 }
-.splash.is-closing .splash-book {
-  animation: splash-to-spine 0.32s ease forwards;
-  animation-delay: calc(var(--flutter-delay) + 160ms);
-}
+.splash.is-closing .splash-book-top { animation: splash-to-spine-top 0.28s ease forwards; animation-delay: calc(var(--flutter-delay) + 140ms); }
+.splash.is-closing .splash-book-hero { animation: splash-to-spine-hero 0.28s ease forwards; animation-delay: calc(var(--flutter-delay) + 140ms); }
 
 .splash.is-shelving .splash-sub,
-.splash.is-shelving .splash-skip { animation: splash-letter-out 0.3s ease forwards; }
-.splash.is-shelving .splash-shelf { animation: splash-shelf-in 0.7s ease forwards; }
+.splash.is-shelving .splash-skip { animation: splash-letter-out 0.25s ease forwards; }
+.splash.is-shelving .splash-case { animation: splash-case-in 0.4s ease forwards; }
 .splash.is-shelving .splash-book {
-  animation: splash-join 0.78s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-  animation-delay: calc(var(--i) * 45ms);
+  animation: splash-fly 0.62s cubic-bezier(0.2, 0.75, 0.2, 1) forwards;
+  animation-delay: calc(var(--i) * 38ms);
 }
-.splash.is-leaving { animation: splash-leave 0.28s ease forwards; }
+.splash.is-shelving .splash-slot {
+  animation: splash-slot-fill 0.28s ease forwards;
+  animation-delay: calc(0.42s + var(--i) * 38ms);
+}
+.splash.is-shelving .splash-slot i { animation: splash-slot-letter 0.2s ease forwards; animation-delay: calc(0.5s + var(--i) * 38ms); }
+
+.splash.is-opening { background: transparent; }
+.splash.is-opening .splash-vignette,
+.splash.is-opening .splash-glow,
+.splash.is-opening .splash-motes,
+.splash.is-opening .splash-stage { opacity: 0; transition: opacity 0.25s ease; }
+.splash.is-opening .splash-door-left { animation: splash-door-left 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.splash.is-opening .splash-door-right { animation: splash-door-right 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.splash.is-opening .splash-seam { animation: splash-seam 0.85s ease forwards; }
+.splash.is-leaving { animation: splash-leave 0.24s ease forwards; }
 
 .splash.is-reduced .splash-stage,
-.splash.is-reduced .splash-shelf,
+.splash.is-reduced .splash-case,
 .splash.is-reduced .splash-motes,
 .splash.is-reduced .splash-glow { display: none; }
 .splash.is-reduced .splash-crest { display: block; animation: splash-crest 0.8s ease both; }
@@ -301,6 +394,10 @@ body.splash-open { overflow: hidden; }
 @keyframes splash-float {
   0%, 100% { translate: 0 0; }
   50% { translate: 0 -6px; }
+}
+@keyframes splash-breathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.06); }
 }
 @keyframes splash-mote {
   0% { opacity: 0; transform: translateY(12px); }
@@ -326,10 +423,26 @@ body.splash-open { overflow: hidden; }
 @keyframes splash-letter-out { to { opacity: 0; } }
 @keyframes splash-spread-out { to { opacity: 0; } }
 @keyframes splash-spine-in { to { opacity: 1; } }
-@keyframes splash-to-spine { to { width: 22px; } }
-@keyframes splash-shelf-in { to { opacity: 1; transform: translateX(-50%) translateY(0); } }
-@keyframes splash-join {
-  to { transform: translateY(338px) rotate(0deg); }
+@keyframes splash-to-spine-top { to { width: 18px; } }
+@keyframes splash-to-spine-hero { to { width: 20px; } }
+@keyframes splash-case-in { to { opacity: 1; } }
+@keyframes splash-fly {
+  0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+  45% { transform: translateY(90px) rotate(12deg) scale(0.86); opacity: 1; }
+  100% { transform: translateY(280px) rotate(0deg) scale(0.42); opacity: 0; }
+}
+@keyframes splash-slot-fill { to { opacity: 1; } }
+@keyframes splash-slot-letter { to { opacity: 1; } }
+@keyframes splash-door-left {
+  to { transform: perspective(1100px) rotateY(-52deg) translateX(-10%); }
+}
+@keyframes splash-door-right {
+  to { transform: perspective(1100px) rotateY(52deg) translateX(10%); }
+}
+@keyframes splash-seam {
+  0% { background: linear-gradient(90deg, transparent, rgba(226, 199, 154, 0.0), transparent); }
+  35% { background: linear-gradient(90deg, transparent, rgba(226, 199, 154, 0.85), transparent); width: 18px; }
+  100% { opacity: 0; }
 }
 @keyframes splash-leave { to { opacity: 0; } }
 @keyframes splash-crest {
@@ -342,5 +455,6 @@ body.splash-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .splash-mote,
   .splash-book,
+  .splash-leaf,
   .splash-glow { animation: none !important; }
 }

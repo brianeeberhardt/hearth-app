@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  SPLASH_HERO,
   SPLASH_LETTERS,
   SPLASH_SESSION_KEY,
+  SPLASH_TITLE,
+  SPLASH_TOP,
   markSplashPlayed,
   prefersReducedMotion,
   shouldPlaySplash,
+  splashMarkup,
   splashPlan,
 } from "../js/splash.js";
 
@@ -24,8 +28,15 @@ function memoryStorage(seed = {}) {
   };
 }
 
-test("splash letters spell HEARTH across six books", () => {
-  assert.deepEqual(SPLASH_LETTERS, ["H", "E", "A", "R", "T", "H"]);
+test("splash letters spell THE HEARTH across nine books", () => {
+  assert.deepEqual(SPLASH_TOP, ["T", "H", "E"]);
+  assert.deepEqual(SPLASH_HERO, ["H", "E", "A", "R", "T", "H"]);
+  assert.deepEqual(SPLASH_LETTERS, ["T", "H", "E", "H", "E", "A", "R", "T", "H"]);
+  assert.equal(SPLASH_TITLE, "THE HEARTH");
+  const html = splashMarkup();
+  assert.equal((html.match(/data-splash-letter="/g) || []).length, 9);
+  assert.match(html, /splash-door-left/);
+  assert.match(html, /splash-door-right/);
 });
 
 test("cold launch plays the opening when the session has not seen it", () => {

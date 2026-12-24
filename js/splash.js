@@ -1,10 +1,16 @@
 export const SPLASH_SESSION_KEY = "hearth-splash-played";
-export const SPLASH_LETTERS = ["H", "E", "A", "R", "T", "H"];
-export const SPLASH_FULL_MS = 2900;
+export const SPLASH_TITLE = "THE HEARTH";
+export const SPLASH_TOP = ["T", "H", "E"];
+export const SPLASH_HERO = ["H", "E", "A", "R", "T", "H"];
+export const SPLASH_LETTERS = [...SPLASH_TOP, ...SPLASH_HERO];
+export const SPLASH_FULL_MS = 3100;
 export const SPLASH_REDUCED_MS = 800;
 export const SPLASH_SKIP_MS = 220;
+export const SPLASH_BEAT_CLOSE_MS = 1200;
+export const SPLASH_BEAT_SHELVE_MS = 1580;
+export const SPLASH_BEAT_DOORS_MS = 2200;
 
-const SPINE_TONES = ["burgundy", "gold", "sage", "slate", "espresso", "parchment"];
+const SPINE_TONES = ["burgundy", "gold", "sage", "slate", "espresso", "parchment", "clay", "ink", "moss"];
 
 export function prefersReducedMotion(matchMediaFn = globalThis.matchMedia) {
   if (typeof matchMediaFn !== "function") return false;
@@ -37,10 +43,10 @@ export function splashPlan({ reducedMotion = false } = {}) {
   return { mode: "full", durationMs: SPLASH_FULL_MS };
 }
 
-function bookMarkup(letter, index) {
-  const delay = `${index * 70}ms`;
-  const flutter = `${index * 80}ms`;
-  return `<div class="splash-book" data-splash-letter="${letter}" data-tone="${SPINE_TONES[index]}" style="--i:${index};--float-delay:${delay};--flutter-delay:${flutter}">
+function bookMarkup(letter, index, row) {
+  const delay = `${index * 55}ms`;
+  const flutter = `${index * 48}ms`;
+  return `<div class="splash-book splash-book-${row}" data-splash-letter="${letter}" data-row="${row}" data-tone="${SPINE_TONES[index]}" style="--i:${index};--float-delay:${delay};--flutter-delay:${flutter}">
     <div class="splash-volume">
       <div class="splash-board"></div>
       <div class="splash-spread">
@@ -57,14 +63,38 @@ function bookMarkup(letter, index) {
   </div>`;
 }
 
-function neighborMarkup() {
-  return ["n1", "n2", "n3", "n4", "n5", "n6", "n7"]
-    .map((id, i) => `<span class="splash-neighbor splash-neighbor-${id}" style="--n:${i}"></span>`)
+function neighborMarkup(side) {
+  const tones = side === "left"
+    ? ["#5a3228", "#3d4a3a", "#6a5438", "#4a3024", "#7a6244", "#3a4658"]
+    : ["#6a3a30", "#4a4030", "#2f3d48", "#5a4634", "#3d4a3a", "#6a5438"];
+  return tones
+    .map((color, i) => `<span class="splash-neighbor" style="--n:${i};--h:${62 + ((i * 7) % 22)}px;background:${color}"></span>`)
     .join("");
 }
 
+function slotMarkup(letter, index) {
+  return `<span class="splash-slot" data-slot-letter="${letter}" data-tone="${SPINE_TONES[index]}" style="--i:${index}"><i>${letter}</i></span>`;
+}
+
 function moteMarkup() {
-  return Array.from({ length: 16 }, (_, i) => `<span class="splash-mote" style="--m:${i}"></span>`).join("");
+  return Array.from({ length: 18 }, (_, i) => `<span class="splash-mote" style="--m:${i}"></span>`).join("");
+}
+
+function doorMarkup(side) {
+  const slots = side === "left" ? SPLASH_LETTERS.slice(0, 5) : SPLASH_LETTERS.slice(5);
+  const offset = side === "left" ? 0 : 5;
+  return `<div class="splash-door splash-door-${side}">
+    <div class="splash-case-crown"></div>
+    <div class="splash-shelf-row">
+      ${neighborMarkup(side)}
+      ${slots.map((letter, i) => slotMarkup(letter, offset + i)).join("")}
+    </div>
+    <div class="splash-shelf-board"></div>
+    <div class="splash-shelf-row splash-shelf-row-low">
+      ${neighborMarkup(side === "left" ? "right" : "left")}
+    </div>
+    <div class="splash-shelf-board"></div>
+  </div>`;
 }
 
 export function splashMarkup() {
@@ -72,17 +102,24 @@ export function splashMarkup() {
     <div class="splash-glow"></div>
     <div class="splash-motes" aria-hidden="true">${moteMarkup()}</div>
     <div class="splash-stage">
-      <div class="splash-books" role="img" aria-label="Hearth">
-        ${SPLASH_LETTERS.map(bookMarkup).join("")}
+      <div class="splash-books" role="img" aria-label="The Hearth">
+        <div class="splash-row splash-row-top">
+          ${SPLASH_TOP.map((letter, i) => bookMarkup(letter, i, "top")).join("")}
+        </div>
+        <div class="splash-row splash-row-hero">
+          ${SPLASH_HERO.map((letter, i) => bookMarkup(letter, i + 3, "hero")).join("")}
+        </div>
       </div>
       <p class="splash-sub">Amber's Library</p>
       <p class="splash-skip">Tap to skip</p>
     </div>
-    <div class="splash-shelf" aria-hidden="true">
-      <div class="splash-shelf-books">${neighborMarkup()}</div>
-      <div class="splash-shelf-board"></div>
+    <div class="splash-case" aria-hidden="true">
+      ${doorMarkup("left")}
+      ${doorMarkup("right")}
+      <div class="splash-seam"></div>
     </div>
     <div class="splash-crest" aria-hidden="true">
+      <p class="splash-crest-kicker">The</p>
       <p class="splash-crest-mark">Hearth</p>
       <p class="splash-sub">Amber's Library</p>
     </div>`;
@@ -97,7 +134,7 @@ export function mountSplash(root = document) {
   }
   el.className = "splash";
   el.setAttribute("role", "dialog");
-  el.setAttribute("aria-label", "Hearth opening");
+  el.setAttribute("aria-label", "The Hearth opening");
   el.setAttribute("aria-modal", "true");
   el.innerHTML = splashMarkup();
   el.hidden = false;
@@ -130,10 +167,10 @@ export function playSplash({
       settled = true;
       markSplashPlayed(storage);
       el.classList.add("is-leaving");
-      const fade = skipped ? SPLASH_SKIP_MS : 280;
+      const fade = skipped ? SPLASH_SKIP_MS : 240;
       window.setTimeout(() => {
         el.hidden = true;
-        el.classList.remove("is-playing", "is-reduced", "is-leaving", "is-closing", "is-shelving");
+        el.classList.remove("is-playing", "is-reduced", "is-leaving", "is-closing", "is-shelving", "is-opening");
         root.documentElement?.classList.remove("splash-open");
         root.body?.classList.remove("splash-open");
         cleanup();
@@ -152,6 +189,7 @@ export function playSplash({
       window.removeEventListener("keydown", onSkip);
       window.clearTimeout(closeTimer);
       window.clearTimeout(shelveTimer);
+      window.clearTimeout(doorsTimer);
       window.clearTimeout(doneTimer);
     };
 
@@ -160,11 +198,13 @@ export function playSplash({
 
     let closeTimer = 0;
     let shelveTimer = 0;
+    let doorsTimer = 0;
     const doneTimer = window.setTimeout(() => finish(false), plan.durationMs);
 
     if (plan.mode === "full") {
-      closeTimer = window.setTimeout(() => el.classList.add("is-closing"), 1100);
-      shelveTimer = window.setTimeout(() => el.classList.add("is-shelving"), 1900);
+      closeTimer = window.setTimeout(() => el.classList.add("is-closing"), SPLASH_BEAT_CLOSE_MS);
+      shelveTimer = window.setTimeout(() => el.classList.add("is-shelving"), SPLASH_BEAT_SHELVE_MS);
+      doorsTimer = window.setTimeout(() => el.classList.add("is-opening"), SPLASH_BEAT_DOORS_MS);
     }
   });
 }

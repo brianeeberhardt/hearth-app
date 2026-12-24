@@ -57,18 +57,24 @@ async function run() {
     }
   };
 
-  await check("splash renders HEARTH books, skips, stays skipped, and replays", async () => {
+  await check("splash renders THE HEARTH books, shelves, opens doors, skips, and replays", async () => {
     const context = await browser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
     const page = await context.newPage();
     attachErrors(page, errors);
     await page.goto(BASE, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#splash:not([hidden]) .splash-book", { timeout: 4000 });
     const letters = await page.$$eval("[data-splash-letter]", (els) => els.map((el) => el.dataset.splashLetter).join(""));
-    if (letters !== "HEARTH") throw new Error("Expected HEARTH books, got " + letters);
-    await page.waitForTimeout(550);
-    await page.screenshot({ path: "/opt/cursor/artifacts/splash_reveal_hearth.png" });
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: "/opt/cursor/artifacts/splash_flutter_shelf.png" });
+    if (letters !== "THEHEARTH") throw new Error("Expected THEHEARTH books, got " + letters);
+    const count = await page.locator("[data-splash-letter]").count();
+    if (count !== 9) throw new Error("Expected 9 splash books, got " + count);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: "/opt/cursor/artifacts/splash_the_hearth.png" });
+    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-shelving"), null, { timeout: 2500 });
+    await page.waitForTimeout(280);
+    await page.screenshot({ path: "/opt/cursor/artifacts/splash_shelving.png" });
+    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-opening"), null, { timeout: 2000 });
+    await page.waitForTimeout(360);
+    await page.screenshot({ path: "/opt/cursor/artifacts/splash_doors_open.png" });
     await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2500 });
     await page.waitForSelector("#home", { timeout: 2000 });
     await page.reload({ waitUntil: "domcontentloaded" });
