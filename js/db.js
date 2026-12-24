@@ -8,9 +8,9 @@ import {
 } from "./model.js";
 
 const DB_NAME = "hearth-v2";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const LEGACY_DB = "hearth-amber-v1";
-const STORES = ["books", "people", "loans", "settings"];
+const STORES = ["books", "people", "loans", "settings", "cache"];
 
 function openNamed(name, version, upgrade) {
   return new Promise((resolve, reject) => {
@@ -251,4 +251,40 @@ export async function clearSampleBooks(books) {
   const sampleIds = books.filter((b) => b.isSample).map((b) => b.id);
   for (const id of sampleIds) await del("books", id);
   return sampleIds;
+}
+
+export async function readCache(id) {
+  try {
+    const db = await openDb();
+    const row = await new Promise((resolve, reject) => {
+      const tx = db.transaction("cache", "readonly");
+      const req = tx.objectStore("cache").get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (row) return row;
+  } catch {
+    /* fall through to localStorage */
+  }
+  try {
+    const raw = localStorage.getItem("hearth-cache:" + id);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCache(id, value) {
+  const row = { id, value, savedAt: Date.now() };
+  try {
+    await put("cache", row);
+  } catch {
+    /* localStorage still keeps a copy */
+  }
+  try {
+    localStorage.setItem("hearth-cache:" + id, JSON.stringify(row));
+  } catch {
+    /* quota or private mode */
+  }
+  return row;
 }

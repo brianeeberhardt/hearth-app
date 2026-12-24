@@ -1,4 +1,4 @@
-const CACHE = "hearth-v3";
+const CACHE = "hearth-v4";
 const PRECACHE = [
   "./",
   "./index.html",
@@ -18,6 +18,7 @@ const PRECACHE = [
   "./js/sample.js",
   "./js/scanner.js",
   "./js/ada.js",
+  "./js/discover.js",
 ];
 
 self.addEventListener("install", (event) => {

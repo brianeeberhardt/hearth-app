@@ -1,5 +1,6 @@
 import { blankBook, isbnDigits, normalizeIsbn } from "./model.js";
 import { openLibraryCover } from "./covers.js";
+import { dedupeWorks, normalizeAuthor } from "./discover.js";
 
 async function getJson(url) {
   const res = await fetch(url, { headers: { Accept: "application/json" } });
@@ -21,7 +22,13 @@ function names(list) {
 function textOf(value) {
   if (!value) return "";
   const raw = typeof value === "string" ? value : typeof value.value === "string" ? value.value : "";
-  return raw.replace(/\*\*/g, "").replace(/__/g, "").trim();
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\*\*/g, "")
+    .replace(/__/g, "")
+    .replace(/\*/g, "")
+    .replace(/Source:\s*\(?https?:\/\/\S+\)?/gi, "")
+    .trim();
 }
 
 function httpsCover(url) {
@@ -242,6 +249,150 @@ export async function fetchOpenLibrarySynopsis(book) {
   } catch {
     return "";
   }
+}
+
+function authorKeyPath(key) {
+  if (!key) return "";
+  return key.startsWith("/authors/") ? key : "/authors/" + String(key).replace(/^\/?authors\//, "");
+}
+
+function workFromOlEntry(entry, authorName) {
+  const coverId = (entry.covers || []).find((id) => id && id > 0);
+  return blankBook({
+    title: entry.title || "",
+    authors: authorName ? [authorName] : [],
+    coverUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : "",
+    year: yearFrom(entry.first_publish_date || entry.created?.value || ""),
+    tags: (entry.subjects || []).slice(0, 8),
+    description: textOf(entry.description),
+    workKey: entry.key || "",
+    source: "openlibrary",
+  });
+}
+
+export async function searchOpenLibraryAuthor(name) {
+  const data = await getJson(`https://openlibrary.org/search/authors.json?q=${encodeURIComponent(name)}`);
+  const docs = (data && data.docs) || [];
+  const wanted = normalizeAuthor(name);
+  return (
+    docs.find((d) => normalizeAuthor(d.name) === wanted) ||
+    docs.find((d) => normalizeAuthor(d.name).includes(wanted) || wanted.includes(normalizeAuthor(d.name))) ||
+    docs[0] ||
+    null
+  );
+}
+
+export async function fetchOpenLibraryAuthor(key) {
+  const path = authorKeyPath(key);
+  if (!path) return null;
+  return getJson(`https://openlibrary.org${path}.json`);
+}
+
+export async function fetchOpenLibraryAuthorWorks(key, { pageSize = 100, max = 250 } = {}) {
+  const path = authorKeyPath(key);
+  if (!path) return [];
+  const works = [];
+  let offset = 0;
+  while (works.length < max) {
+    const data = await getJson(`https://openlibrary.org${path}/works.json?limit=${pageSize}&offset=${offset}`);
+    const entries = (data && data.entries) || [];
+    works.push(...entries);
+    if (entries.length < pageSize) break;
+    offset += pageSize;
+  }
+  return works;
+}
+
+async function enrichAuthorSearch(name) {
+  const params = new URLSearchParams({ author: name, limit: "100" });
+  const data = await getJson(`https://openlibrary.org/search.json?${params.toString()}`);
+  return ((data && data.docs) || []).map(bookFromSearchDoc);
+}
+
+export async function fetchAuthorBibliography(name) {
+  const authorName = String(name || "").trim();
+  if (!authorName) throw new Error("No author name to research.");
+  let author = { name: authorName, bio: "", key: "", source: "openlibrary" };
+  let works = [];
+  try {
+    const found = await searchOpenLibraryAuthor(authorName);
+    if (found && found.key) {
+      author.key = found.key.startsWith("/") ? found.key : "/authors/" + found.key;
+      author.name = found.name || authorName;
+      const detail = await fetchOpenLibraryAuthor(author.key);
+      author.bio = textOf(detail && (detail.bio || detail.bio?.value)) || textOf(found.bio) || "";
+      author.birth = (detail && detail.birth_date) || found.birth_date || "";
+      author.death = (detail && detail.death_date) || found.death_date || "";
+      const entries = await fetchOpenLibraryAuthorWorks(author.key);
+      works = entries.map((entry) => workFromOlEntry(entry, author.name));
+    }
+    const searched = await enrichAuthorSearch(author.name);
+    works = dedupeWorks([...works, ...searched]);
+  } catch {
+    works = [];
+  }
+  if (works.length < 5) {
+    try {
+      const google = await searchGoogleBooks(`inauthor:${authorName}`);
+      works = dedupeWorks([...works, ...google]);
+      author.source = works.length && author.key ? author.source : "googlebooks";
+    } catch {
+      /* keep whatever Open Library returned */
+    }
+  }
+  return { author, works };
+}
+
+async function subjectsForBook(book) {
+  const tags = [...(book.tags || [])];
+  if (tags.length >= 2) return tags;
+  try {
+    if (book.workKey) {
+      const key = book.workKey.startsWith("/") ? book.workKey : `/works/${book.workKey}`;
+      const work = await getJson(`https://openlibrary.org${key}.json`);
+      (work && work.subjects ? work.subjects : []).forEach((s) => tags.push(typeof s === "string" ? s : s.name));
+    } else if (book.isbn13 || book.isbn) {
+      const edition = await getJson(`https://openlibrary.org/isbn/${encodeURIComponent(book.isbn13 || book.isbn)}.json`);
+      const workKey = edition && edition.works && edition.works[0] && edition.works[0].key;
+      if (workKey) {
+        const work = await getJson(`https://openlibrary.org${workKey}.json`);
+        (work && work.subjects ? work.subjects : []).forEach((s) => tags.push(typeof s === "string" ? s : s.name));
+      }
+    }
+  } catch {
+    /* subjects stay as local tags */
+  }
+  return [...new Set(tags.filter(Boolean))].slice(0, 8);
+}
+
+export async function fetchSimilarCatalog(book) {
+  const subjects = await subjectsForBook(book);
+  const found = [];
+  for (const subject of subjects.slice(0, 3)) {
+    try {
+      const data = await getJson(
+        `https://openlibrary.org/search.json?subject=${encodeURIComponent(subject)}&limit=16`
+      );
+      ((data && data.docs) || []).forEach((doc) => {
+        const item = bookFromSearchDoc(doc);
+        item.editionCount = doc.edition_count || 1;
+        item.rating = doc.ratings_average || 0;
+        found.push(item);
+      });
+    } catch {
+      /* try the next subject */
+    }
+  }
+  if (found.length < 6) {
+    const q = subjects[0] ? `subject:${subjects[0]}` : [book.title, (book.authors || [])[0]].filter(Boolean).join(" ");
+    try {
+      const google = await searchGoogleBooks(q);
+      found.push(...google);
+    } catch {
+      /* local ranking can still use whatever we have */
+    }
+  }
+  return { subjects, books: dedupeWorks(found) };
 }
 
 export async function fetchSynopsis(book) {

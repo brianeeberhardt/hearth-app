@@ -40,8 +40,18 @@ import {
   saveLoan,
   savePerson,
   saveSettings,
+  readCache,
+  writeCache,
 } from "./js/db.js";
-import { fetchSynopsis, lookupIsbn, searchCatalog } from "./js/catalog.js";
+import { fetchAuthorBibliography, fetchSimilarCatalog, fetchSynopsis, lookupIsbn, searchCatalog } from "./js/catalog.js";
+import {
+  annotateWorks,
+  bookFromWork,
+  cacheId,
+  rankSimilar,
+  sortWorks,
+  splitRecommendations,
+} from "./js/discover.js";
 import { coverSrc, placeholderCover } from "./js/covers.js";
 import { booksToCsv, csvToBooks, downloadFile, makeBackup, mergeLibrary, validateBackup } from "./js/backup.js";
 import { sampleBooks } from "./js/sample.js";
@@ -84,6 +94,12 @@ const S = {
   batch: false,
   queue: [],
   scanning: false,
+  authorPack: null,
+  authorSort: "newest",
+  similarPack: null,
+  lastAdded: null,
+  lovedPrompt: null,
+  resumeAdd: false,
 };
 
 function toast(msg) {
@@ -143,6 +159,12 @@ function openSheet(html) {
 async function closeSheet() {
   await stopLiveScan();
   S.scanning = false;
+  if (S.resumeAdd && S.hits.length) {
+    S.resumeAdd = false;
+    addSheet(S.batch, { keepHits: true });
+    renderHits(S.hits);
+    return;
+  }
   S.batch = false;
   $("#sheet").classList.remove("open");
   $("#sheet").setAttribute("aria-hidden", "true");
@@ -465,12 +487,12 @@ async function fileToDataUrl(file) {
   });
 }
 
-function addSheet(batch = false) {
+function addSheet(batch = false, { keepHits = false } = {}) {
   S.draft = blankBook();
-  S.hits = [];
-  S.addTab = batch ? "batch" : "scan";
+  if (!keepHits) S.hits = [];
+  S.addTab = batch ? "batch" : keepHits ? "isbn" : "scan";
   S.batch = batch;
-  if (!batch) S.queue = [];
+  if (!batch && !keepHits) S.queue = [];
   openSheet(`
     <div class="sheet-head"><h2>${batch ? "Batch scan" : "Add a book"}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <div class="tabs">
@@ -536,6 +558,14 @@ function renderAddPane() {
   renderQueue();
 }
 
+function discoverActions(book, { hitIndex = "" } = {}) {
+  const author = (book.authors || [])[0] || "";
+  return `<div class="action-bar">
+    ${author ? `<button class="chip" data-research-author="${esc(author)}" type="button">Research Author</button>` : ""}
+    <button class="chip" data-similar-book="${hitIndex !== "" ? "hit:" + hitIndex : esc(book.id || "")}" type="button">Books Like This</button>
+  </div>`;
+}
+
 function renderHits(list) {
   S.hits = list;
   const box = $("#hits");
@@ -543,9 +573,22 @@ function renderHits(list) {
   box.innerHTML = list
     .slice(0, 12)
     .map(
-      (b, i) => `<button class="result" data-hit="${i}">${coverImg(b)}<div><h3>${esc(b.title)}</h3><p>${esc(authorsText(b))}${b.year ? " · " + esc(b.year) : ""}</p></div><span class="chip">${S.batch ? "Queue" : "Add"}</span></button>`
+      (b, i) => `<div class="result-card">
+        <button class="result" data-hit="${i}">${coverImg(b)}<div><h3>${esc(b.title)}</h3><p>${esc(authorsText(b))}${b.year ? " · " + esc(b.year) : ""}</p></div><span class="chip">${S.batch ? "Queue" : "Add"}</span></button>
+        ${discoverActions(b, { hitIndex: i })}
+      </div>`
     )
     .join("");
+}
+
+function postAddSheet(book) {
+  S.lastAdded = book;
+  openSheet(`
+    <div class="sheet-head"><h2>Shelved</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+    <p class="ada">“${esc(book.title)}” is on the shelf.</p>
+    ${bookRow(book, authorsText(book))}
+    ${discoverActions(book)}
+    <button class="btn" data-act="close">Done</button>`);
 }
 
 async function shelveBook(book, { close = true } = {}) {
@@ -562,9 +605,9 @@ async function shelveBook(book, { close = true } = {}) {
   if (i >= 0) S.books[i] = book;
   else S.books.unshift(book);
   if (close) {
-    await closeSheet();
     toast("Shelved “" + book.title + "”");
     draw();
+    postAddSheet(book);
   }
   return true;
 }
@@ -621,8 +664,14 @@ async function openBook(id) {
   openSheet(`
     <div class="sheet-head"><h2>${esc(book.title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <div class="detail-cover">${coverImg(book, "cover-preview")}</div>
-    <p class="hint center">${esc(authorsText(book))}${book.year ? " · " + esc(book.year) : ""}${book.isbn ? " · " + esc(book.isbn) : ""}</p>
+    <p class="hint center">${(book.authors || []).map((name) => `<button class="author-link" data-research-author="${esc(name)}">${esc(name)}</button>`).join(", ") || "Unknown author"}${book.year ? " · " + esc(book.year) : ""}${book.isbn ? " · " + esc(book.isbn) : ""}</p>
     ${seriesText(book) ? `<p class="ada">${esc(seriesText(book))}</p>` : ""}
+    ${discoverActions(book)}
+    ${
+      S.lovedPrompt === book.id
+        ? `<button class="loved-pill" data-similar-book="${esc(book.id)}">Loved this? See books like it</button>`
+        : ""
+    }
     <div class="chips-line">
       <span class="chip on">${esc(OWNERSHIPS.find((o) => o.id === book.ownership)?.label || book.ownership)}</span>
       <span class="chip">${esc(READING.find((o) => o.id === book.readingStatus)?.label || "")}</span>
@@ -794,6 +843,7 @@ async function persistActive(patch) {
   if (!book) return;
   Object.assign(book, patch);
   if (book.readingStatus === "read" && !book.dateFinished) book.dateFinished = today();
+  if (Number(book.rating) >= 4 || book.favorite) S.lovedPrompt = book.id;
   await saveBook(book);
   draw();
   openBook(book.id);
@@ -833,6 +883,170 @@ async function askAda(query) {
   openSheet(`<div class="sheet-head"><h2>Ada</h2><button class="icon-btn" data-act="close">✕</button></div>
     <p class="ada">${esc(answer).replace(/\n/g, "<br>")}</p>
     <div class="list">${smartFilter(S.books, q, { loans: S.loans, people: S.people }).slice(0, 8).map((b) => bookRow(b)).join("")}</div>`);
+}
+
+function workRow(work, index, kind) {
+  const missing = !work.matchId;
+  return `<article class="work-card">
+    <div class="row static">
+      <div class="mini">${coverImg(work)}</div>
+      <div>
+        <h3>${esc(work.title)}</h3>
+        <p>${esc(authorsText(work) || "")}${work.year ? " · " + esc(work.year) : ""}</p>
+        ${work.similarReason ? `<p class="why">${esc(work.similarReason)}</p>` : ""}
+      </div>
+      <span class="chip ${missing ? "" : "on"}">${esc(work.badge?.label || (work.onTbr ? "Already on your TBR" : "Not in library"))}</span>
+    </div>
+    ${
+      missing
+        ? `<div class="btn-row">
+            <button class="btn ghost" data-add-discover="${kind}:${index}:wishlist">Add to Wishlist</button>
+            <button class="btn" data-add-discover="${kind}:${index}:tbr">Add to TBR</button>
+          </div>`
+        : work.matchId
+          ? `<button class="btn ghost" data-open="${work.matchId}">Open in library</button>`
+          : ""
+    }
+  </article>`;
+}
+
+async function openAuthorResearch(name) {
+  const authorName = String(name || "").trim();
+  if (!authorName) return toast("No author to research.");
+  if (S.hits.length && $("#hits")) S.resumeAdd = true;
+  openSheet(`<div class="sheet-head"><h2>${esc(authorName)}</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <p class="hint" id="authorStatus">Looking up this author’s bibliography…</p>`);
+  const id = cacheId("author", authorName);
+  let pack = null;
+  const cached = await readCache(id);
+  if (cached && cached.value && (cached.value.works || []).length) pack = cached.value;
+  if (!pack) {
+    try {
+      pack = await fetchAuthorBibliography(authorName);
+      await writeCache(id, pack);
+    } catch (err) {
+      if (cached && cached.value) pack = cached.value;
+      else {
+        $("#authorStatus") && ($("#authorStatus").textContent = err.message || "Could not fetch this author.");
+        return;
+      }
+    }
+  }
+  S.authorPack = pack;
+  renderAuthorSheet();
+}
+
+function renderAuthorSheet() {
+  const pack = S.authorPack;
+  if (!pack) return;
+  const works = annotateWorks(sortWorks(pack.works || [], S.authorSort), S.books);
+  S.authorPack.view = works;
+  const bio = pack.author?.bio || "Open Library has no biography on file yet.";
+  openSheet(`
+    <div class="sheet-head"><h2>${esc(pack.author?.name || "Author")}</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <p class="hint">${esc(bio).slice(0, 600)}</p>
+    <div class="toolbar">
+      <span class="count">${works.length} works</span>
+      <label class="sort">Sort
+        <select id="authorSort">
+          <option value="newest" ${S.authorSort === "newest" ? "selected" : ""}>Newest first</option>
+          <option value="oldest" ${S.authorSort === "oldest" ? "selected" : ""}>Oldest first</option>
+          <option value="title" ${S.authorSort === "title" ? "selected" : ""}>Title</option>
+        </select>
+      </label>
+    </div>
+    <div class="list">${works.map((work, i) => workRow(work, i, "author")).join("") || `<p class="hint">No publications found.</p>`}</div>`);
+}
+
+async function openSimilarBooks(book) {
+  if (!book) return toast("Open a book first.");
+  if (S.hits.length && $("#hits")) S.resumeAdd = true;
+  S.active = book.id || S.active;
+  openSheet(`<div class="sheet-head"><h2>Books like this</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <p class="hint" id="similarStatus">Ada is looking for nearby shelves…</p>`);
+  const id = cacheId("similar", book.isbn13 || book.isbn || book.title);
+  let catalog = null;
+  const cached = await readCache(id);
+  if (cached && cached.value) catalog = cached.value;
+  if (!catalog) {
+    try {
+      catalog = await fetchSimilarCatalog(book);
+      await writeCache(id, catalog);
+    } catch (err) {
+      if (cached && cached.value) catalog = cached.value;
+      else {
+        $("#similarStatus") && ($("#similarStatus").textContent = err.message || "Could not fetch similar books.");
+        return;
+      }
+    }
+  }
+  const ranked = rankSimilar(book, catalog.books || [], { limit: 14 });
+  const split = splitRecommendations(book, ranked, S.books);
+  S.similarPack = { source: book, subjects: catalog.subjects || [], ...split };
+  renderSimilarSheet();
+}
+
+function renderSimilarSheet() {
+  const pack = S.similarPack;
+  if (!pack) return;
+  openSheet(`
+    <div class="sheet-head"><h2>Books like ${esc(pack.source.title)}</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <p class="hint">${(pack.subjects || []).slice(0, 4).map(esc).join(" · ") || "Matched by theme and shelf mood."}</p>
+    ${byokReady() ? `<button class="btn ghost" data-act="ada-similar">Ask Ada for tailored picks</button>` : ""}
+    <h3 class="section-label">Already on your TBR</h3>
+    ${pack.onTbr.length ? pack.onTbr.map((work, i) => workRow({ ...work, badge: { label: "Already on your TBR" }, matchId: work.id }, i, "tbr")).join("") : `<p class="hint">Nothing unread on the TBR shares this mood yet.</p>`}
+    <h3 class="section-label">New discoveries</h3>
+    ${pack.discoveries.length ? pack.discoveries.map((work, i) => workRow(work, i, "similar")).join("") : `<p class="hint">No new discoveries yet. Try again when the catalogs are reachable.</p>`}`);
+}
+
+async function addDiscoverBook(kind, index, dest) {
+  const list = kind === "author" ? S.authorPack?.view : kind === "similar" ? S.similarPack?.discoveries : S.similarPack?.onTbr;
+  const work = list && list[index];
+  if (!work) return;
+  if (work.matchId && bookById(work.matchId)) return openBook(work.matchId);
+  const book = bookFromWork(work, {
+    id: uid(),
+    ownership: dest === "wishlist" ? "wishlist" : "owned",
+    readingStatus: dest === "wishlist" ? "none" : "tbr",
+    dateAdded: today(),
+  });
+  await saveBook(book);
+  S.books.unshift(book);
+  toast(dest === "wishlist" ? `Wishlisted “${book.title}”` : `Added “${book.title}” to TBR`);
+  draw();
+  if (kind === "author") renderAuthorSheet();
+  else renderSimilarSheet();
+}
+
+async function enrichSimilarWithAda() {
+  if (!byokReady() || !S.similarPack) return;
+  toast("Ada is writing reasons…");
+  try {
+    const picks = [...S.similarPack.onTbr, ...S.similarPack.discoveries].slice(0, 8).map((b) => ({
+      title: b.title,
+      authors: b.authors,
+      tags: b.tags,
+    }));
+    const text = await askRemoteAda(
+      `Give a one-sentence spoiler-free reason Amber would like each candidate because she liked "${S.similarPack.source.title}". Return JSON only: [{"title":"...","reason":"..."}]`,
+      { source: S.similarPack.source, candidates: picks, library: libraryContext(S.books, S.loans, S.people) }
+    );
+    const json = JSON.parse(text.replace(/```json|```/g, "").trim());
+    const reasons = new Map((json || []).map((row) => [String(row.title || "").toLowerCase(), row.reason]));
+    const apply = (list) =>
+      list.map((book) => ({ ...book, similarReason: reasons.get(String(book.title).toLowerCase()) || book.similarReason }));
+    S.similarPack.onTbr = apply(S.similarPack.onTbr);
+    S.similarPack.discoveries = apply(S.similarPack.discoveries);
+    renderSimilarSheet();
+  } catch (err) {
+    toast(err.message || "Ada could not enrich these picks. Local reasons still stand.");
+  }
+}
+
+function bookForSimilar(token) {
+  if (!token) return bookById(S.active) || S.lastAdded;
+  if (String(token).startsWith("hit:")) return S.hits[+String(token).slice(4)] || null;
+  return bookById(token) || S.hits.find((b) => b.id === token) || S.lastAdded;
 }
 
 async function onAction(act, el) {
@@ -1046,6 +1260,7 @@ async function onAction(act, el) {
     const tags = suggestTags(book);
     return persistActive({ tags });
   }
+  if (act === "ada-similar") return enrichSimilarWithAda();
   if (act === "ada-book") {
     const book = bookById(S.active);
     let text = `${book.title} is ${book.readingStatus || "on the shelf"}. ${whyYouMightLike(book, S.books)}`;
@@ -1151,6 +1366,15 @@ function bind() {
       const book = { ...S.hits[+hit.dataset.hit], id: uid(), dateAdded: today() };
       return commitBook(book);
     }
+    const research = e.target.closest("[data-research-author]");
+    if (research) return openAuthorResearch(research.dataset.researchAuthor);
+    const similar = e.target.closest("[data-similar-book]");
+    if (similar) return openSimilarBooks(bookForSimilar(similar.dataset.similarBook));
+    const addDiscover = e.target.closest("[data-add-discover]");
+    if (addDiscover) {
+      const [kind, index, dest] = addDiscover.dataset.addDiscover.split(":");
+      return addDiscoverBook(kind, Number(index), dest);
+    }
     const unqueue = e.target.closest("[data-unqueue]");
     if (unqueue) {
       S.queue.splice(Number(unqueue.dataset.unqueue), 1);
@@ -1177,6 +1401,10 @@ function bind() {
       S.settings.sort = e.target.value;
       await saveSettings(S.settings);
       renderHome();
+    }
+    if (e.target.id === "authorSort") {
+      S.authorSort = e.target.value;
+      renderAuthorSheet();
     }
     if ((e.target.id === "barcodeFile" || e.target.id === "barcodeUpload") && e.target.files[0]) {
       await readBarcodeFile(e.target.files[0]);

@@ -17,6 +17,15 @@ import { migrateLegacyLibrary } from "../js/db.js";
 import { placeholderCover } from "../js/covers.js";
 import { bookFromGoogleVolume } from "../js/catalog.js";
 import { localAdaAnswer, parseAdaQuery, smartFilter } from "../js/ada.js";
+import {
+  annotateWorks,
+  dedupeWorks,
+  findLibraryMatch,
+  libraryBadge,
+  rankSimilar,
+  scoreSimilar,
+  sortWorks,
+} from "../js/discover.js";
 
 test("normalizes ISBN-10 to ISBN-13 and validates checksums", () => {
   const from10 = normalizeIsbn("0-306-40615-2");
@@ -205,4 +214,46 @@ test("JSON backups never include an Ada API key", () => {
   assert.equal(backup.settings.apiKey, undefined);
   assert.equal(backup.settings.aiKey, undefined);
   assert.equal(backup.settings.yearlyGoal, 12);
+});
+
+test("bibliography dedupes reprints by normalized title and sorts by year", () => {
+  const works = dedupeWorks([
+    { title: "Piranesi", year: "2020", authors: ["Susanna Clarke"] },
+    { title: "Piranesi: A Novel", year: "2021", isbn13: "9781635575637", authors: ["Susanna Clarke"] },
+    { title: "Jonathan Strange & Mr Norrell", year: "2004", authors: ["Susanna Clarke"] },
+  ]);
+  assert.equal(works.length, 2);
+  assert.equal(sortWorks(works, "newest")[0].title.startsWith("Piranesi"), true);
+  assert.equal(sortWorks(works, "oldest")[0].year, "2004");
+});
+
+test("library cross-reference badges owned and missing works", () => {
+  const library = [
+    blankBook({ title: "Piranesi", authors: ["Susanna Clarke"], isbn: "9781635575637", isbn13: "9781635575637", readingStatus: "read" }),
+    blankBook({ title: "Circe", authors: ["Madeline Miller"], ownership: "wishlist", readingStatus: "none" }),
+  ];
+  const owned = findLibraryMatch({ title: "Piranesi: A Novel", authors: ["Susanna Clarke"], isbn13: "9781635575637" }, library);
+  const missing = findLibraryMatch({ title: "Jonathan Strange & Mr Norrell", authors: ["Susanna Clarke"] }, library);
+  assert.equal(libraryBadge(owned).label, "Read");
+  assert.equal(libraryBadge(missing).label, "Not in library");
+  const annotated = annotateWorks(
+    [
+      { title: "Circe", authors: ["Madeline Miller"] },
+      { title: "Uprooted", authors: ["Naomi Novik"] },
+    ],
+    library
+  );
+  assert.equal(annotated[0].badge.label, "Wishlist");
+  assert.equal(annotated[1].badge.label, "Not in library");
+});
+
+test("similarity scoring excludes the same title and prefers subject overlap", () => {
+  const source = blankBook({ title: "Piranesi", authors: ["Susanna Clarke"], tags: ["Fantasy", "Labyrinth"] });
+  const close = blankBook({ title: "The Starless Sea", authors: ["Erin Morgenstern"], tags: ["Fantasy", "Labyrinth"] });
+  const far = blankBook({ title: "Salt Fat Acid Heat", authors: ["Samin Nosrat"], tags: ["Cooking"] });
+  assert.equal(scoreSimilar(source, source), -1);
+  assert.ok(scoreSimilar(source, close) > scoreSimilar(source, far));
+  const ranked = rankSimilar(source, [source, far, close]);
+  assert.equal(ranked[0].title, "The Starless Sea");
+  assert.equal(ranked.some((b) => b.title === "Piranesi"), false);
 });
