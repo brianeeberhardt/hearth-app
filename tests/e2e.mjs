@@ -135,7 +135,8 @@ async function run() {
     await page.locator(".nav button[data-view=loans]").click();
     await page.waitForSelector(".loan-card", { timeout: 4000 });
     await page.getByRole("button", { name: "Text reminder" }).click();
-    await page.getByRole("button", { name: "Mark returned" }).click();
+    await page.locator("#loans").getByRole("button", { name: "Mark returned" }).click();
+    await page.locator("#sheet").getByRole("button", { name: "Mark returned" }).click();
 
     await page.locator(".nav button[data-view=stats]").click();
     await page.waitForSelector("text=reading goal");
@@ -149,6 +150,46 @@ async function run() {
     const downloadPromise = page.waitForEvent("download", { timeout: 5000 }).catch(() => null);
     await page.getByRole("button", { name: "Export JSON backup" }).click();
     await downloadPromise;
+    await assertNoOverflow(page);
+    await context.close();
+  });
+
+  await check("series, bookstore check, location, quotes, and reread details", async () => {
+    const context = await browser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    attachErrors(page, errors);
+    await skipSplash(page);
+    await page.goto(BASE, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Try the sample shelf" }).click();
+    await page.waitForSelector(".book-card", { timeout: 4000 });
+
+    await page.locator("[data-filter=series]").click();
+    await page.waitForSelector(".series-card", { timeout: 4000 });
+    await page.locator(".series-card").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "/opt/cursor/artifacts/series_view.png" });
+    await assertNoOverflow(page);
+
+    await page.locator("#checkBtn").click();
+    await page.fill("#checkQuery", "9781635575637");
+    await page.getByRole("button", { name: "Check this book" }).click();
+    await page.waitForSelector(".check-banner", { timeout: 8000 });
+    const banner = await page.locator(".check-banner").innerText();
+    if (!/Already on your shelf/i.test(banner)) throw new Error("Bookstore check missed owned Piranesi: " + banner);
+    await page.screenshot({ path: "/opt/cursor/artifacts/bookstore_check.png" });
+    await page.locator("#sheet [data-act=close]").click();
+
+    await page.locator("[data-filter=owned]").click();
+    await page.locator(".book-card", { hasText: "Throne of Glass" }).click();
+    await page.waitForSelector("text=Quotes & Notes", { timeout: 4000 });
+    const detail = await page.locator("#sheetBody").innerText();
+    if (!/Paperback/.test(detail)) throw new Error("Format missing on detail");
+    if (!/Bedroom/.test(detail)) throw new Error("Location missing on detail");
+    if (!/Read 2/.test(detail)) throw new Error("Re-read badge missing");
+    if (!/heir of ash/.test(detail)) throw new Error("Quote missing");
+    await page.locator("#sheetBody").evaluate((el) => {
+      el.querySelector(".chips-line")?.scrollIntoView({ block: "start" });
+    });
+    await page.screenshot({ path: "/opt/cursor/artifacts/book_detail_quotes.png" });
     await assertNoOverflow(page);
     await context.close();
   });

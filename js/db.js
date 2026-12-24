@@ -3,6 +3,7 @@ import {
   blankPerson,
   defaultSettings,
   migrateLegacyBook,
+  normalizeBook,
   today,
   uid,
 } from "./model.js";
@@ -166,7 +167,7 @@ export async function loadLibrary() {
     }
   }
 
-  return { books, people, loans, settings };
+  return { books: books.map((b) => normalizeBook(b)), people, loans, settings };
 }
 
 export function migrateLegacyLibrary(legacy) {

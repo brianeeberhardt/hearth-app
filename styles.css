@@ -37,7 +37,10 @@ img { max-width: 100%; display: block; }
 textarea { min-height: 88px; resize: vertical; }
 
 .app { height: 100dvh; display: grid; grid-template-rows: auto auto 1fr auto; }
-.top { padding: calc(14px + var(--safe-t)) 18px 10px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.top { padding: calc(14px + var(--safe-t)) 14px 10px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.top-actions .pill { padding: 0 12px; }
+.brand { min-width: 0; }
+.brand p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-mark { display: block; text-align: left; min-height: 44px; padding: 0; }
 .brand h1 { font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 28px; letter-spacing: -0.03em; }
 .brand p { color: var(--muted); font-size: 13px; margin-top: 2px; }
@@ -146,6 +149,14 @@ textarea { min-height: 88px; resize: vertical; }
 .grid { transition: opacity 0.18s ease; }
 .why { color: var(--gold-2); font-size: 13px; margin-top: 4px; }
 .loved-pill { width: 100%; min-height: 44px; margin: 4px 0 12px; border-radius: 999px; background: var(--paper-2); color: var(--gold-2); border: 1px solid rgba(196, 165, 116, 0.35); }
+.check-banner.owned { border-color: rgba(125, 155, 111, 0.45); }
+.check-banner.wish { border-color: rgba(196, 165, 116, 0.45); }
+.check-banner.missing { border-color: rgba(110, 140, 174, 0.45); }
+.chip.gap { color: #f0c4bc; border-color: rgba(208, 114, 98, 0.45); }
+.quote { margin: 0 0 12px; padding: 10px 12px; background: var(--paper); border-radius: 12px; color: var(--gold-2); font-style: italic; }
+.quote-photo { width: 100%; border-radius: 10px; margin-top: 8px; }
+.backup-nudge { border-color: rgba(196, 165, 116, 0.35); }
+.top-actions { display: flex; gap: 8px; }
 .hidden { display: none !important; }
 
 @media (min-width: 720px) {

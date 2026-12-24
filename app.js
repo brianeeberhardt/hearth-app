@@ -23,6 +23,7 @@ import {
   normalizeIsbn,
   pickTonight,
   progressLabel,
+  readCount,
   reminderText,
   seriesText,
   smsHref,
@@ -53,7 +54,16 @@ import {
   splitRecommendations,
 } from "./js/discover.js";
 import { coverSrc, placeholderCover } from "./js/covers.js";
-import { booksToCsv, csvToBooks, downloadFile, makeBackup, mergeLibrary, validateBackup } from "./js/backup.js";
+import { booksToCsv, csvToBooks, detectCsvKind, downloadFile, importCsvIntoLibrary, makeBackup, mergeLibrary, validateBackup } from "./js/backup.js";
+import { bookstoreMatch } from "./js/bookstore.js";
+import { groupSeries } from "./js/series.js";
+import {
+  ensureFirstSeen,
+  markBackupDone,
+  readBackupMeta,
+  shouldShowBackupNudge,
+  snoozeBackupNudge,
+} from "./js/backupNudge.js";
 import { sampleBooks } from "./js/sample.js";
 import {
   nativeDetectorAvailable,
@@ -101,6 +111,9 @@ const S = {
   lastAdded: null,
   lovedPrompt: null,
   resumeAdd: false,
+  location: "",
+  bookstore: false,
+  checkHit: null,
 };
 
 function toast(msg) {
@@ -185,8 +198,49 @@ function isIosHint() {
 }
 
 function listedBooks() {
-  const base = filterBooks(S.books, { filter: S.filter, q: "", loans: S.loans, people: S.people });
+  const filter = S.filter === "series" ? "all" : S.filter;
+  let base = filterBooks(S.books, { filter, q: "", loans: S.loans, people: S.people });
+  if (S.location) base = base.filter((b) => b.location === S.location);
   return sortBooks(smartFilter(base, S.q, { loans: S.loans, people: S.people }), S.settings.sort);
+}
+
+function knownLocations() {
+  return [...new Set(S.books.map((b) => String(b.location || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+function backupBanner() {
+  const meta = readBackupMeta();
+  if (!shouldShowBackupNudge({ bookCount: S.books.length, ...meta })) return "";
+  return `<section class="panel backup-nudge">
+    <h2>A quiet backup</h2>
+    <p class="hint">The shelves have grown. Save a copy to Files or iCloud Drive so this library can travel with you.</p>
+    <div class="stack">
+      <button class="btn" data-act="share-backup">Save backup to Files / iCloud Drive</button>
+      <button class="btn ghost" data-act="snooze-backup">Remind me next week</button>
+    </div>
+  </section>`;
+}
+
+function seriesView(books) {
+  const groups = groupSeries(books);
+  if (!groups.length) {
+    return emptyState("No series yet.", "Add a series name and book number on a title, and Hearth will keep the reading order.");
+  }
+  return groups
+    .map((group) => {
+      const gaps = group.gaps
+        .map(
+          (n) => `<button class="chip gap" data-series-gap="${esc(group.name)}:${n}">Missing #${n}</button>`
+        )
+        .join("");
+      return `<section class="panel series-card">
+        <h2>${esc(group.name)}</h2>
+        <p class="hint">${esc(group.ownedLabel)} · ${esc(group.progressLabel)}</p>
+        ${gaps ? `<div class="chips-line">${gaps}</div>` : ""}
+        <div class="list">${group.books.map((b) => bookRow(b, `${b.seriesNumber ? "#" + b.seriesNumber + " · " : ""}${authorsText(b)}`)).join("")}</div>
+      </section>`;
+    })
+    .join("");
 }
 
 function bookCard(book) {
@@ -233,7 +287,13 @@ function renderHome() {
         `<div class="stack"><button class="btn" data-act="show-all">Show all books</button><button class="btn ghost" data-act="add">Add a book</button></div>`
       );
 
-  $("#home").innerHTML = `${hint}
+  const locations = knownLocations();
+  const locationChips = locations.length
+    ? `<div class="filters">${[`<button class="chip ${S.location ? "" : "on"}" data-location="">Any room</button>`, ...locations.map((loc) => `<button class="chip ${S.location === loc ? "on" : ""}" data-location="${esc(loc)}">${esc(loc)}</button>`)].join("")}</div>`
+    : "";
+  const body = S.filter === "series" ? seriesView(listedBooks()) : empty;
+
+  $("#home").innerHTML = `${hint}${backupBanner()}
     <section class="panel tonight">
       <h2>Tonight’s read</h2>
       <p class="hint">Ada can pull something from the TBR pile. Filter by mood, genre, or length.</p>
@@ -260,13 +320,14 @@ function renderHome() {
       <div class="stat"><b>${stats.readThisYear}</b><span>read this year</span></div>
     </section>
     <div class="filters">${FILTERS.map((f) => `<button class="chip ${S.filter === f.id ? "on" : ""}" data-filter="${f.id}">${f.label}</button>`).join("")}</div>
+    ${locationChips}
     <div class="toolbar">
       <label class="sort">Sort
         <select id="sortSel">${SORTS.map((s) => `<option value="${s.id}" ${S.settings.sort === s.id ? "selected" : ""}>${s.label}</option>`).join("")}</select>
       </label>
       <span class="count">${books.length} ${books.length === 1 ? "book" : "books"}</span>
     </div>
-    ${empty}`;
+    ${body}`;
 }
 
 function loanCard(loan) {
@@ -475,10 +536,12 @@ function bookForm(book, { savingNew = false } = {}) {
     <div class="two">${field("Publisher", "fPublisher", book.publisher)}${field("Pages", "fPages", book.pageCount, 'inputmode="numeric"')}</div>
     ${field("Genre / tags", "fTags", (book.tags || []).join(", "), 'placeholder="fantasy, cozy"')}
     <div class="two">
-      <div class="field"><label for="fFormat">Format</label><select id="fFormat">${FORMATS.map((f) => `<option ${book.format === f ? "selected" : ""}>${f}</option>`).join("")}</select></div>
-      ${field("Location / shelf", "fLocation", book.location, 'placeholder="Living Room"')}
+      <div class="field"><label for="fFormat">Format</label><select id="fFormat">${FORMATS.map((f) => `<option ${book.format === f || (book.format === "Ebook" && f === "Kindle / Ebook") ? "selected" : ""}>${f}</option>`).join("")}</select></div>
+      ${field("Location / shelf", "fLocation", book.location, 'placeholder="Living Room" list="locationList"')}
     </div>
-    <div class="two">${field("Series", "fSeries", book.seriesName)}${field("Book #", "fSeriesNum", book.seriesNumber)}</div>
+    <datalist id="locationList">${knownLocations().map((loc) => `<option value="${esc(loc)}"></option>`).join("")}</datalist>
+    ${knownLocations().length ? `<div class="chips-line">${knownLocations().map((loc) => `<button type="button" class="chip" data-pick-location="${esc(loc)}">${esc(loc)}</button>`).join("")}</div>` : ""}
+    <div class="two">${field("Series", "fSeries", book.seriesName)}${field("Book #", "fSeriesNum", book.seriesNumber, 'inputmode="decimal" placeholder="1 or 1.5"')}</div>
     ${field("Condition / edition notes", "fCondition", book.conditionNotes)}
     <div class="field"><label>Notes</label><textarea id="fNotes">${esc(book.notes)}</textarea></div>
     <div class="two">
@@ -519,16 +582,112 @@ async function fileToDataUrl(file) {
   });
 }
 
-function addSheet(batch = false, { keepHits = false } = {}) {
+async function compressImage(file, max = 1200, quality = 0.72) {
+  const data = await fileToDataUrl(file);
+  const img = new Image();
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = data;
+  });
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+function bookstoreBannerHtml(match, candidate) {
+  const book = match.book;
+  if (match.kind === "owned") {
+    const loan = activeLoanForBook(S.loans, book.id);
+    const person = loan ? personById(loan.personId) : null;
+    return `<section class="panel check-banner owned">
+      <h2>Already on your shelf</h2>
+      <p class="hint">${esc(book.title)} · ${esc(READING.find((o) => o.id === book.readingStatus)?.label || book.readingStatus)}${book.location ? " · " + esc(book.location) : ""}${book.rating ? " · " + esc(book.rating) + "★" : ""}</p>
+      ${loan ? `<p class="hint">Currently with ${esc(person?.name || "someone")}.</p>` : ""}
+      <button class="btn ghost" data-open="${book.id}">Open this book</button>
+    </section>`;
+  }
+  if (match.kind === "wishlist" || match.kind === "tbr") {
+    return `<section class="panel check-banner wish">
+      <h2>${match.kind === "wishlist" ? "Already on your Wishlist" : "Already on your TBR"}</h2>
+      <p class="hint">${esc(book.title)}</p>
+      <button class="btn" data-act="check-own" data-id="${book.id}">Move to Owned / Shelf</button>
+    </section>`;
+  }
+  S.draft = { ...blankBook(), ...candidate };
+  return `<section class="panel check-banner missing">
+    <h2>Not in your library yet</h2>
+    <p class="hint">${esc(candidate.title || candidate.isbn || "Unknown title")}</p>
+    <div class="btn-row">
+      <button class="btn" data-act="check-add-shelf">Add to Shelf</button>
+      <button class="btn ghost" data-act="check-add-wish">Add to Wishlist</button>
+    </div>
+  </section>`;
+}
+
+async function showBookstoreBanner(candidate) {
+  const match = bookstoreMatch(candidate, S.books);
+  S.checkHit = { match, candidate };
+  const box = $("#checkBanner") || $("#hits");
+  if (box) box.innerHTML = bookstoreBannerHtml(match, candidate);
+}
+
+async function runBookstoreCheck(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return toast("Scan or type an ISBN or title.");
+  const local = bookstoreMatch(looksLikeIsbn(value) ? { isbn: barcodeToIsbn(value).isbn || value, title: value } : { title: value }, S.books);
+  if (local.kind !== "missing") return showBookstoreBanner(local.book);
+  try {
+    toast("Checking catalogs…");
+    if (looksLikeIsbn(value)) {
+      const book = await lookupIsbn(barcodeToIsbn(value).isbn || value);
+      return showBookstoreBanner(book || { title: value, isbn: value });
+    }
+    const hits = await searchCatalog(value, "", value);
+    return showBookstoreBanner(hits[0] || { title: value });
+  } catch (err) {
+    toast(err.message || "Could not check that book.");
+  }
+}
+
+function confirmReturn(loanId) {
+  const loan = S.loans.find((l) => l.id === loanId);
+  const book = bookById(loan?.bookId);
+  if (!loan || !book) return;
+  openSheet(`<div class="sheet-head"><h2>Mark returned?</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+    <p class="hint">${esc(book.title)}${book.location ? ` · Put back on: ${esc(book.location)}` : ""}</p>
+    <button class="btn" data-act="confirm-return" data-id="${loan.id}">Mark returned</button>
+    <button class="btn ghost" data-act="close">Not yet</button>`);
+}
+
+async function addSeriesGap(token) {
+  const [seriesName, num] = String(token || "").split(":");
+  S.q = `${seriesName} ${num}`;
+  $("#searchBox").value = S.q;
+  addSheet(false);
+  S.addTab = "search";
+  renderAddPane();
+  const qt = $("#qt");
+  if (qt) qt.value = `${seriesName} book ${num}`;
+  toast(`Search for ${seriesName} #${num}, then add it to Wishlist.`);
+}
+
+function addSheet(batch = false, { keepHits = false, bookstore = false } = {}) {
   S.draft = blankBook();
   if (!keepHits) S.hits = [];
-  S.addTab = batch ? "batch" : keepHits ? "isbn" : "scan";
+  S.bookstore = bookstore;
+  S.checkHit = null;
+  S.addTab = bookstore ? "check" : batch ? "batch" : keepHits ? "isbn" : "scan";
   S.batch = batch;
   if (!batch && !keepHits) S.queue = [];
   openSheet(`
-    <div class="sheet-head"><h2>${batch ? "Batch scan" : "Add a book"}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+    <div class="sheet-head"><h2>${bookstore ? "Bookstore Check" : batch ? "Batch scan" : "Add a book"}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <div class="tabs">
       ${[
+        ["check", "Check"],
         ["scan", "Scan"],
         ["batch", "Batch"],
         ["isbn", "ISBN"],
@@ -565,7 +724,16 @@ function renderAddPane() {
   const pane = $("#addPane");
   if (!pane) return;
   S.batch = S.addTab === "batch";
-  if (S.addTab === "scan" || S.addTab === "batch") {
+  if (S.addTab === "check") {
+    S.bookstore = true;
+    pane.innerHTML = `<p class="hint">Scan a barcode or type an ISBN or title. Hearth will say whether it is already on the shelf before you add anything.</p>
+      <div id="liveScan" class="scanner"></div>
+      <button class="btn" data-act="live-scan">${S.scanning ? "Scanning…" : "Start camera"}</button>
+      ${field("ISBN or title", "checkQuery", "", 'placeholder="ISBN or title"')}
+      <button class="btn ghost" data-act="bookstore-check">Check this book</button>
+      <div id="checkBanner"></div>`;
+  } else if (S.addTab === "scan" || S.addTab === "batch") {
+    S.bookstore = false;
     pane.innerHTML = `<p class="hint">${S.batch ? "Scan several books in a row. Each hit joins the queue." : "Live camera, a photo of the barcode, or type the ISBN if the camera is fussy."}</p>
       <div id="liveScan" class="scanner"></div>
       <button class="btn" data-act="live-scan">${S.scanning ? "Scanning…" : "Start camera"}</button>
@@ -679,7 +847,8 @@ async function handleScanCode(code) {
       S.draft = blankBook({ isbn: value, isbn13: isbn.isbn13, isbn10: isbn.isbn10 });
       return;
     }
-    if (S.batch) await commitBook(book);
+    if (S.bookstore || S.addTab === "check") await showBookstoreBanner(book);
+    else if (S.batch) await commitBook(book);
     else renderHits([book]);
   } catch (err) {
     toast(err.message || "Lookup failed.");
@@ -698,6 +867,7 @@ async function openBook(id) {
     <div class="detail-cover">${coverImg(book, "cover-preview")}</div>
     <p class="hint center">${(book.authors || []).map((name) => `<button class="author-link" data-research-author="${esc(name)}">${esc(name)}</button>`).join(", ") || "Unknown author"}${book.year ? " · " + esc(book.year) : ""}${book.isbn ? " · " + esc(book.isbn) : ""}</p>
     ${seriesText(book) ? `<p class="ada">${esc(seriesText(book))}</p>` : ""}
+    ${readCount(book) >= 2 ? `<p class="hint center"><span class="chip on">Read ${readCount(book)}×</span></p>` : ""}
     ${discoverActions(book)}
     ${
       S.lovedPrompt === book.id
@@ -727,6 +897,22 @@ async function openBook(id) {
       <button class="btn ghost" data-act="to-read">Mark read</button>
     </div>
     <button class="btn ghost" data-act="to-dnf">Did not finish</button>
+    <button class="btn ghost" data-act="log-reread">Log a re-read</button>
+    ${
+      (book.readHistory || []).length
+        ? `<section class="panel"><h2>Re-reads</h2>${book.readHistory
+            .map((r) => `<p class="hint">${esc(r.finishedAt || r.startedAt || "Logged")}${r.rating ? " · " + esc(r.rating) + "★" : ""}</p>`)
+            .join("")}</section>`
+        : ""
+    }
+    <section class="panel">
+      <h2>Quotes & Notes</h2>
+      ${(book.quotes || []).length ? book.quotes.map((q) => `<blockquote class="quote">${esc(q.text)}${q.page ? `<span class="hint"> · p. ${esc(q.page)}</span>` : ""}${q.photoDataUrl ? `<img class="quote-photo" src="${esc(q.photoDataUrl)}" alt="Page photo" />` : ""}</blockquote>`).join("") : `<p class="hint">Save a favorite line, a page number, or a photo of the page.</p>`}
+      <div class="field"><label for="quoteText">Favorite quote</label><textarea id="quoteText" placeholder="A line worth keeping"></textarea></div>
+      ${field("Page", "quotePage", "", 'inputmode="numeric"')}
+      <label class="btn ghost file-btn">Attach page photo<input id="quotePhoto" type="file" accept="image/*" capture="environment" /></label>
+      <button class="btn" data-act="save-quote">Save quote</button>
+    </section>
     <label class="btn ghost file-btn">Replace cover photo<input id="detailCover" type="file" accept="image/*" capture="environment" /></label>
     ${
       loan
@@ -849,7 +1035,7 @@ async function markReturned(loanId) {
     await saveBook(book);
   }
   await closeSheet();
-  toast("Marked returned");
+  toast(book?.location ? `Put back on: ${book.location}` : "Marked returned");
   draw();
 }
 
@@ -875,6 +1061,9 @@ async function persistActive(patch) {
   if (!book) return;
   Object.assign(book, patch);
   if (book.readingStatus === "read" && !book.dateFinished) book.dateFinished = today();
+  if (book.readingStatus === "read" && !(book.readHistory || []).length) {
+    book.readHistory = [{ startedAt: book.dateFinished || today(), finishedAt: book.dateFinished || today(), rating: book.rating || 0 }];
+  }
   if (Number(book.rating) >= 4 || book.favorite) S.lovedPrompt = book.id;
   await saveBook(book);
   draw();
@@ -1084,6 +1273,52 @@ function bookForSimilar(token) {
 async function onAction(act, el) {
   if (act === "close") return closeSheet();
   if (act === "add") return addSheet(false);
+  if (act === "bookstore") return addSheet(false, { bookstore: true });
+  if (act === "bookstore-check") return runBookstoreCheck($("#checkQuery")?.value || "");
+  if (act === "check-own") {
+    const book = bookById(el.dataset.id);
+    if (!book) return;
+    book.ownership = "owned";
+    if (book.readingStatus === "none") book.readingStatus = "tbr";
+    await saveBook(book);
+    toast("Moved to the shelf");
+    draw();
+    return openBook(book.id);
+  }
+  if (act === "check-add-shelf" || act === "check-add-wish") {
+    const book = { ...(S.draft || blankBook()), id: uid(), dateAdded: today() };
+    book.ownership = act === "check-add-wish" ? "wishlist" : "owned";
+    book.readingStatus = act === "check-add-wish" ? "none" : "tbr";
+    return shelveBook(book);
+  }
+  if (act === "confirm-return") return markReturned(el.dataset.id);
+  if (act === "save-quote") {
+    const book = bookById(S.active);
+    const text = $("#quoteText")?.value.trim();
+    if (!book || !text) return toast("Write the quote first.");
+    const photo = $("#quotePhoto")?.files?.[0];
+    book.quotes = [...(book.quotes || []), { id: uid(), text, page: $("#quotePage")?.value.trim() || "", photoDataUrl: photo ? await compressImage(photo) : "" }];
+    await saveBook(book);
+    toast("Quote saved");
+    return openBook(book.id);
+  }
+  if (act === "log-reread") {
+    const book = bookById(S.active);
+    if (!book) return;
+    book.readHistory = [...(book.readHistory || []), { startedAt: today(), finishedAt: today(), rating: book.rating || 0 }];
+    book.readingStatus = "read";
+    book.dateFinished = today();
+    await saveBook(book);
+    toast("Re-read logged");
+    draw();
+    return openBook(book.id);
+  }
+  if (act === "share-backup") return shareBackup();
+  if (act === "snooze-backup") {
+    snoozeBackupNudge();
+    toast("I’ll ask again next week");
+    return draw();
+  }
   if (act === "show-all") {
     S.filter = "all";
     S.q = "";
@@ -1266,6 +1501,9 @@ async function onAction(act, el) {
   }
   if (act === "export-json") {
     downloadFile(`hearth-${today()}.json`, JSON.stringify(makeBackup(S), null, 2), "application/json");
+    markBackupDone();
+    S.settings.lastBackupAt = new Date().toISOString();
+    await saveSettings(S.settings);
     return toast("Backup downloaded");
   }
   if (act === "export-csv") {
@@ -1367,6 +1605,7 @@ async function readCoverFile(file) {
 
 function bind() {
   $("#addBtn").onclick = () => addSheet(false);
+  $("#checkBtn").onclick = () => addSheet(false, { bookstore: true });
   $("#replaySplash").onclick = () => replayOpening();
   $("#searchBox").addEventListener("input", (e) => {
     S.q = e.target.value;
@@ -1432,7 +1671,19 @@ function bind() {
     const person = e.target.closest("[data-person]");
     if (person) return openPerson(person.dataset.person);
     const ret = e.target.closest("[data-return]");
-    if (ret) return markReturned(ret.dataset.return);
+    if (ret) return confirmReturn(ret.dataset.return);
+    const loc = e.target.closest("[data-location]");
+    if (loc) {
+      S.location = loc.dataset.location || "";
+      return renderHome();
+    }
+    const pickLoc = e.target.closest("[data-pick-location]");
+    if (pickLoc && $("#fLocation")) {
+      $("#fLocation").value = pickLoc.dataset.pickLocation;
+      return;
+    }
+    const gap = e.target.closest("[data-series-gap]");
+    if (gap) return addSeriesGap(gap.dataset.seriesGap);
     const rem = e.target.closest("[data-remind]");
     if (rem) return remind(rem.dataset.remind);
     const star = e.target.closest("[data-star]");
@@ -1498,12 +1749,14 @@ function bind() {
     }
     if (e.target.id === "importCsv" && e.target.files[0]) {
       try {
-        const books = csvToBooks(await e.target.files[0].text());
+        const text = await e.target.files[0].text();
+        const books = csvToBooks(text);
         if (!books.length) return toast("No rows found in that CSV.");
-        const merged = mergeLibrary(S, { books, people: [], loans: [] });
-        await replaceLibrary({ ...merged, settings: S.settings });
+        const result = importCsvIntoLibrary(S.books, books);
+        await replaceLibrary({ books: result.books, people: S.people, loans: S.loans, settings: S.settings });
         Object.assign(S, await loadLibrary());
-        toast(`Imported ${books.length} rows`);
+        const kind = detectCsvKind(text);
+        toast(`Imported ${result.imported} books, skipped ${result.skipped} duplicates${kind !== "hearth" ? " · " + kind : ""}`);
         draw();
       } catch {
         toast("CSV import failed");
@@ -1516,6 +1769,28 @@ async function replayOpening() {
   await playSplash({ force: true });
 }
 
+async function shareBackup() {
+  const json = JSON.stringify(makeBackup(S), null, 2);
+  const file = new File([json], `hearth-${today()}.json`, { type: "application/json" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      await navigator.share({ files: [file], title: "Hearth Library Backup" });
+    } else {
+      downloadFile(`hearth-${today()}.json`, json, "application/json");
+    }
+    markBackupDone();
+    S.settings.lastBackupAt = new Date().toISOString();
+    await saveSettings(S.settings);
+    toast("Backup ready");
+    draw();
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    downloadFile(`hearth-${today()}.json`, json, "application/json");
+    markBackupDone();
+    toast("Backup downloaded");
+  }
+}
+
 async function boot() {
   const splash = playSplash();
   const library = loadLibrary()
@@ -1526,6 +1801,7 @@ async function boot() {
       console.error(err);
       toast("Could not open the local library.");
     });
+  ensureFirstSeen();
   bind();
   await library;
   draw();

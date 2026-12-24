@@ -34,7 +34,7 @@ The library lives only on the device that saved it.
 
 - **Export JSON** from Data for a full backup of books, people, loans, and settings. API keys are left out on purpose.
 - **Import JSON** and choose merge or replace.
-- **Export CSV** for spreadsheets, Goodreads, or StoryGraph. **Import CSV** accepts Hearth columns and common Goodreads export headers.
+- **Export CSV** for spreadsheets, Goodreads, or StoryGraph. **Import CSV** accepts Hearth columns, Goodreads exports (including `="ISBN"` wrappers), and StoryGraph exports.
 - To move phones: export JSON on the old device, open Hearth on the new one, import, then Add to Home Screen again.
 
 ## Local use

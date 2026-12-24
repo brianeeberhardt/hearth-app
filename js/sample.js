@@ -81,6 +81,11 @@ const SAMPLES = [
     location: "Bedroom",
     seriesName: "Throne of Glass",
     seriesNumber: "1",
+    quotes: [{ id: "q-tog", text: "She was the heir of ash and fire.", page: "12" }],
+    readHistory: [
+      { startedAt: "2025-10-01", finishedAt: "2025-11-02", rating: 4 },
+      { startedAt: "2026-03-01", finishedAt: "2026-03-20", rating: 4.5 },
+    ],
     readingStatus: "read",
     dateFinished: "2025-11-02",
     rating: 4,

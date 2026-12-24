@@ -1,4 +1,4 @@
-export const FORMATS = ["Hardcover", "Paperback", "Audiobook", "Ebook"];
+export const FORMATS = ["Hardcover", "Paperback", "Kindle / Ebook", "Audiobook", "Special Edition"];
 export const OWNERSHIPS = [
   { id: "owned", label: "Owned" },
   { id: "borrowed", label: "Borrowed from friend" },
@@ -19,6 +19,7 @@ export const FILTERS = [
   { id: "read", label: "Read" },
   { id: "dnf", label: "DNF" },
   { id: "wishlist", label: "Wishlist" },
+  { id: "series", label: "Series" },
 ];
 export const SORTS = [
   { id: "updated", label: "Recently updated" },
@@ -135,6 +136,8 @@ export function blankBook(overrides = {}) {
     favorite: false,
     review: "",
     notes: "",
+    quotes: [],
+    readHistory: [],
     description: "",
     workKey: "",
     googleId: "",
@@ -419,6 +422,22 @@ export function progressLabel(book) {
   if (book.progressPage && book.pageCount) return `p. ${book.progressPage} / ${book.pageCount}`;
   if (book.progressPage) return `p. ${book.progressPage}`;
   return "Reading";
+}
+
+export function normalizeBook(raw = {}) {
+  const book = blankBook({ ...raw, id: raw.id || uid() });
+  if (book.format === "Ebook") book.format = "Kindle / Ebook";
+  book.quotes = Array.isArray(raw.quotes) ? raw.quotes : [];
+  book.readHistory = Array.isArray(raw.readHistory) ? raw.readHistory : [];
+  book.authors = Array.isArray(book.authors) ? book.authors : [];
+  book.tags = Array.isArray(book.tags) ? book.tags : [];
+  return book;
+}
+
+export function readCount(book) {
+  const history = Array.isArray(book?.readHistory) ? book.readHistory.length : 0;
+  if (history) return history;
+  return book?.readingStatus === "read" ? 1 : 0;
 }
 
 export function clampRating(n) {
