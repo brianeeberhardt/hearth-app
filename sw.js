@@ -1,9 +1,11 @@
-const CACHE = "hearth-v4";
+const CACHE = "hearth-v5";
 const PRECACHE = [
   "./",
   "./index.html",
   "./styles.css",
+  "./splash.css",
   "./app.js",
+  "./js/splash.js",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/apple-touch-icon.png",

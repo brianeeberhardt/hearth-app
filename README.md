@@ -49,4 +49,5 @@ Then open `http://localhost:4173`. Service workers need HTTP, not a `file://` UR
 
 ```bash
 npm test
+npm run test:e2e
 ```

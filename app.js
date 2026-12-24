@@ -74,6 +74,7 @@ import {
   suggestTags,
   whyYouMightLike,
 } from "./js/ada.js";
+import { playSplash } from "./js/splash.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -106,8 +107,15 @@ function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
   t.classList.add("show");
+  t.classList.remove("actionable");
   clearTimeout(toast.t);
   toast.t = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+function searchPlaceholder(view) {
+  if (view === "loans") return "Search loans by title or friend…";
+  if (view === "people") return "Search people…";
+  return "Ask Ada or search title, author, ISBN…";
 }
 
 function personById(id) {
@@ -207,15 +215,23 @@ function renderHome() {
   const hint = isIosHint()
     ? `<section class="panel"><h2>Keep Hearth on the Home Screen</h2><p class="hint">In Safari: Share → Add to Home Screen. It opens like an app and keeps working offline.</p></section>`
     : "";
-  const empty = !S.books.length
-    ? emptyState(
+  if (!S.books.length) {
+    $("#home").innerHTML = `${hint}
+      ${emptyState(
         "The shelves are waiting.",
         "Scan a barcode, look up an ISBN, search a title, or add a book by hand. Sample books stay separate from a real library.",
-        `<div class="stack"><button class="btn" data-act="add">Add a book</button><button class="btn ghost" data-act="sample">Load sample books</button></div>`
-      )
-    : books.length
-      ? `<div class="grid">${books.map(bookCard).join("")}</div>`
-      : emptyState("Nothing in this view.", "Try another list, or ask Ada with a different phrase.");
+        `<div class="stack"><button class="btn" data-act="add">Scan or add a book</button><button class="btn ghost" data-act="sample">Try the sample shelf</button></div>`
+      )}`;
+    return;
+  }
+
+  const empty = books.length
+    ? `<div class="grid">${books.map(bookCard).join("")}</div>`
+    : emptyState(
+        "Nothing in this view.",
+        "Try another list, clear the search, or add a book.",
+        `<div class="stack"><button class="btn" data-act="show-all">Show all books</button><button class="btn ghost" data-act="add">Add a book</button></div>`
+      );
 
   $("#home").innerHTML = `${hint}
     <section class="panel tonight">
@@ -271,21 +287,31 @@ function loanCard(loan) {
       ${overdue ? `<span class="badge bad">Overdue</span>` : ""}
     </button>
     <div class="btn-row">
-      ${loan.direction === "out" ? `<button class="btn ghost" data-remind="${loan.id}">Remind</button>` : `<span></span>`}
+      ${loan.direction === "out" ? `<button class="btn ghost" data-remind="${loan.id}">Text reminder</button>` : `<span></span>`}
       <button class="btn" data-return="${loan.id}">Mark returned</button>
     </div>
   </article>`;
 }
 
+function loanMatchesQuery(loan) {
+  const q = S.q.trim().toLowerCase();
+  if (!q) return true;
+  const book = bookById(loan.bookId);
+  const person = personById(loan.personId);
+  return [book?.title, authorsText(book || {}), person?.name].some((v) => String(v || "").toLowerCase().includes(q));
+}
+
 function renderLoans() {
-  const active = S.loans.filter((l) => l.status === "active");
+  const active = S.loans.filter((l) => l.status === "active" && loanMatchesQuery(l));
   const out = active.filter((l) => l.direction === "out");
   const inn = active.filter((l) => l.direction === "in");
-  const history = S.loans.filter((l) => l.status === "returned").sort((a, b) => String(b.returnedDate).localeCompare(String(a.returnedDate)));
+  const overdue = active.filter((l) => isOverdue(l));
+  const history = S.loans.filter((l) => l.status === "returned" && loanMatchesQuery(l)).sort((a, b) => String(b.returnedDate).localeCompare(String(a.returnedDate)));
   $("#loans").innerHTML = `
-    <section class="panel"><h2>Out of the house</h2><p class="hint">${out.length} loaned out · ${inn.length} borrowed from friends · ${active.filter((l) => isOverdue(l)).length} overdue</p></section>
+    <section class="panel"><h2>Out of the house</h2><p class="hint">${out.length} loaned out · ${inn.length} borrowed from friends · ${overdue.length} overdue</p></section>
+    ${overdue.length ? `<section class="panel overdue-callout"><h2>Overdue</h2><p class="hint">${overdue.length} book${overdue.length === 1 ? "" : "s"} past due. Send a reminder or mark returned.</p></section>` : ""}
     <h3 class="section-label">On loan</h3>
-    ${out.length ? out.map(loanCard).join("") : `<p class="hint pad">No books are out right now.</p>`}
+    ${out.length ? out.map(loanCard).join("") : `<p class="hint pad">${S.q ? "No matching loans." : "No books are out right now."}</p>`}
     <h3 class="section-label">Borrowed from friends</h3>
     ${inn.length ? inn.map(loanCard).join("") : `<p class="hint pad">Nothing borrowed in. Track a friend’s book from its page.</p>`}
     <h3 class="section-label">History</h3>
@@ -398,6 +424,11 @@ function renderSettings() {
       ${byok.apiKey ? `<button class="btn ghost" data-act="clear-ai">Remove key from this device</button>` : ""}
     </section>
     <section class="panel" style="margin-top:16px">
+      <h2>Opening</h2>
+      <p class="hint">Replay the candlelit Hearth opening whenever you want to see the books spell the name again.</p>
+      <button class="btn ghost" data-act="replay-splash">Replay Opening</button>
+    </section>
+    <section class="panel" style="margin-top:16px">
       <h2>Sample shelf</h2>
       <p class="hint">${samples ? `${samples} sample books are on the shelf.` : "Load a small starter shelf to see how Hearth feels. It never mixes in silently."}</p>
       <div class="stack">
@@ -415,6 +446,7 @@ function draw() {
   $$(".nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === S.view));
   $$(".screen").forEach((s) => s.classList.toggle("hidden", s.id !== viewId(S.view)));
   $("#searchWrap").classList.toggle("hidden", S.view !== "home" && S.view !== "loans" && S.view !== "people");
+  $("#searchBox").placeholder = searchPlaceholder(S.view);
   if (S.view === "home") renderHome();
   if (S.view === "loans") renderLoans();
   if (S.view === "stats") renderStats();
@@ -731,7 +763,7 @@ function editBook() {
   const book = bookById(S.active);
   if (!book) return;
   S.draft = { ...book, authors: [...(book.authors || [])], tags: [...(book.tags || [])] };
-  openSheet(`<div class="sheet-head"><h2>Edit book</h2><button class="icon-btn" data-act="close">✕</button></div>${bookForm(S.draft)}`);
+  openSheet(`<div class="sheet-head"><h2>Edit book</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>${bookForm(S.draft)}`);
 }
 
 function openPerson(id) {
@@ -740,7 +772,7 @@ function openPerson(id) {
   const history = loanHistoryForPerson(S.loans, p.id);
   const available = S.books.filter((b) => b.ownership === "owned" && !activeLoanForBook(S.loans, b.id));
   openSheet(`
-    <div class="sheet-head"><h2>${esc(p.name)}</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <div class="sheet-head"><h2>${esc(p.name)}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     ${field("Name", "pName", p.name)}
     ${field("Phone", "pPhone", p.phone, 'inputmode="tel"')}
     <div class="field"><label>Note</label><textarea id="pNotes">${esc(p.notes)}</textarea></div>
@@ -880,7 +912,7 @@ async function askAda(query) {
     }
   }
   if (S.view === "home") renderHome();
-  openSheet(`<div class="sheet-head"><h2>Ada</h2><button class="icon-btn" data-act="close">✕</button></div>
+  openSheet(`<div class="sheet-head"><h2>Ada</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <p class="ada">${esc(answer).replace(/\n/g, "<br>")}</p>
     <div class="list">${smartFilter(S.books, q, { loans: S.loans, people: S.people }).slice(0, 8).map((b) => bookRow(b)).join("")}</div>`);
 }
@@ -914,7 +946,7 @@ async function openAuthorResearch(name) {
   const authorName = String(name || "").trim();
   if (!authorName) return toast("No author to research.");
   if (S.hits.length && $("#hits")) S.resumeAdd = true;
-  openSheet(`<div class="sheet-head"><h2>${esc(authorName)}</h2><button class="icon-btn" data-act="close">✕</button></div>
+  openSheet(`<div class="sheet-head"><h2>${esc(authorName)}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <p class="hint" id="authorStatus">Looking up this author’s bibliography…</p>`);
   const id = cacheId("author", authorName);
   let pack = null;
@@ -943,7 +975,7 @@ function renderAuthorSheet() {
   S.authorPack.view = works;
   const bio = pack.author?.bio || "Open Library has no biography on file yet.";
   openSheet(`
-    <div class="sheet-head"><h2>${esc(pack.author?.name || "Author")}</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <div class="sheet-head"><h2>${esc(pack.author?.name || "Author")}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <p class="hint">${esc(bio).slice(0, 600)}</p>
     <div class="toolbar">
       <span class="count">${works.length} works</span>
@@ -962,7 +994,7 @@ async function openSimilarBooks(book) {
   if (!book) return toast("Open a book first.");
   if (S.hits.length && $("#hits")) S.resumeAdd = true;
   S.active = book.id || S.active;
-  openSheet(`<div class="sheet-head"><h2>Books like this</h2><button class="icon-btn" data-act="close">✕</button></div>
+  openSheet(`<div class="sheet-head"><h2>Books like this</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <p class="hint" id="similarStatus">Ada is looking for nearby shelves…</p>`);
   const id = cacheId("similar", book.isbn13 || book.isbn || book.title);
   let catalog = null;
@@ -990,7 +1022,7 @@ function renderSimilarSheet() {
   const pack = S.similarPack;
   if (!pack) return;
   openSheet(`
-    <div class="sheet-head"><h2>Books like ${esc(pack.source.title)}</h2><button class="icon-btn" data-act="close">✕</button></div>
+    <div class="sheet-head"><h2>Books like ${esc(pack.source.title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     <p class="hint">${(pack.subjects || []).slice(0, 4).map(esc).join(" · ") || "Matched by theme and shelf mood."}</p>
     ${byokReady() ? `<button class="btn ghost" data-act="ada-similar">Ask Ada for tailored picks</button>` : ""}
     <h3 class="section-label">Already on your TBR</h3>
@@ -1052,6 +1084,13 @@ function bookForSimilar(token) {
 async function onAction(act, el) {
   if (act === "close") return closeSheet();
   if (act === "add") return addSheet(false);
+  if (act === "show-all") {
+    S.filter = "all";
+    S.q = "";
+    $("#searchBox").value = "";
+    return renderHome();
+  }
+  if (act === "replay-splash") return replayOpening();
   if (act === "sample") return loadSample();
   if (act === "clear-sample") {
     const ids = await clearSampleBooks(S.books);
@@ -1067,7 +1106,7 @@ async function onAction(act, el) {
     const picks = pickTonight(S.books, { ...S.tonight, loans: S.loans });
     if (!picks.length) return toast("No TBR book matches that mood.");
     const [first, ...rest] = picks;
-    openSheet(`<div class="sheet-head"><h2>Tonight</h2><button class="icon-btn" data-act="close">✕</button></div>
+    openSheet(`<div class="sheet-head"><h2>Tonight</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
       <p class="ada">Ada pulled “${esc(first.title)}” from the pile.</p>
       ${bookRow(first, authorsText(first))}
       ${rest.length ? `<h3 class="section-label">Also close</h3><div class="list">${rest.map((b) => bookRow(b)).join("")}</div>` : ""}`);
@@ -1147,6 +1186,15 @@ async function onAction(act, el) {
   }
   if (act === "edit") return editBook();
   if (act === "delete-book") {
+    const book = bookById(S.active);
+    if (!book) return;
+    openSheet(`<div class="sheet-head"><h2>Remove this book?</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+      <p class="hint">“${esc(book.title)}” will leave this device. You can add it again later.</p>
+      <button class="btn bad" data-act="delete-book-confirm">Remove from library</button>
+      <button class="btn ghost" data-act="close">Keep it</button>`);
+    return;
+  }
+  if (act === "delete-book-confirm") {
     const id = S.active;
     S.books = S.books.filter((b) => b.id !== id);
     S.loans = S.loans.filter((l) => l.bookId !== id);
@@ -1275,7 +1323,7 @@ async function onAction(act, el) {
         text += " Optional AI was unavailable: " + (err.message || "network");
       }
     }
-    openSheet(`<div class="sheet-head"><h2>Ada on ${esc(book.title)}</h2><button class="icon-btn" data-act="close">✕</button></div><p class="ada">${esc(text)}</p><button class="btn ghost" data-open="${book.id}">Back to the book</button>`);
+    openSheet(`<div class="sheet-head"><h2>Ada on ${esc(book.title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div><p class="ada">${esc(text)}</p><button class="btn ghost" data-open="${book.id}">Back to the book</button>`);
   }
 }
 
@@ -1319,6 +1367,7 @@ async function readCoverFile(file) {
 
 function bind() {
   $("#addBtn").onclick = () => addSheet(false);
+  $("#replaySplash").onclick = () => replayOpening();
   $("#searchBox").addEventListener("input", (e) => {
     S.q = e.target.value;
     if (S.view === "home") renderHome();
@@ -1422,7 +1471,7 @@ function bind() {
     }
     if (e.target.id === "importJson" && e.target.files[0]) {
       const file = e.target.files[0];
-      openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-act="close">✕</button></div>
+      openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
         <p class="hint">Merge keeps the current shelf and adds anything new. Replace overwrites this device.</p>
         <button class="btn" id="mergeGo">Merge</button>
         <button class="btn bad" id="replaceGo">Replace library</button>`);
@@ -1463,16 +1512,24 @@ function bind() {
   });
 }
 
+async function replayOpening() {
+  await playSplash({ force: true });
+}
+
 async function boot() {
-  try {
-    const lib = await loadLibrary();
-    Object.assign(S, lib);
-  } catch (err) {
-    console.error(err);
-    toast("Could not open the local library.");
-  }
+  const splash = playSplash();
+  const library = loadLibrary()
+    .then((lib) => {
+      Object.assign(S, lib);
+    })
+    .catch((err) => {
+      console.error(err);
+      toast("Could not open the local library.");
+    });
   bind();
+  await library;
   draw();
+  await splash;
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
