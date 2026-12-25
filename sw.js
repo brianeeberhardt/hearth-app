@@ -1,4 +1,4 @@
-const CACHE = "hearth-v9";
+const CACHE = "hearth-v10";
 const PRECACHE = [
   "./",
   "./index.html",

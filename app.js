@@ -112,6 +112,8 @@ const S = {
   lovedPrompt: null,
   resumeAdd: false,
   location: "",
+  format: "",
+  editingQuoteId: "",
   bookstore: false,
   checkHit: null,
 };
@@ -128,7 +130,7 @@ function toast(msg) {
 function searchPlaceholder(view) {
   if (view === "loans") return "Search loans by title or friend…";
   if (view === "people") return "Search people…";
-  return "Ask Ada or search title, author, ISBN…";
+  return "Search title, author, series, room, quote…";
 }
 
 function personById(id) {
@@ -201,11 +203,16 @@ function listedBooks() {
   const filter = S.filter === "series" ? "all" : S.filter;
   let base = filterBooks(S.books, { filter, q: "", loans: S.loans, people: S.people });
   if (S.location) base = base.filter((b) => b.location === S.location);
+  if (S.format) base = base.filter((b) => b.format === S.format || (S.format === "Kindle / Ebook" && b.format === "Ebook"));
   return sortBooks(smartFilter(base, S.q, { loans: S.loans, people: S.people }), S.settings.sort);
 }
 
 function knownLocations() {
   return [...new Set(S.books.map((b) => String(b.location || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+function knownFormats() {
+  return [...new Set(S.books.map((b) => (b.format === "Ebook" ? "Kindle / Ebook" : String(b.format || "").trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
 function backupBanner() {
@@ -235,7 +242,7 @@ function seriesView(books) {
         .join("");
       return `<section class="panel series-card">
         <h2>${esc(group.name)}</h2>
-        <p class="hint">${esc(group.ownedLabel)} · ${esc(group.progressLabel)}</p>
+        <p class="hint">${esc(group.ownedLabel)} · ${esc(group.completionPct)}% · ${esc(group.progressLabel)}</p>
         ${gaps ? `<div class="chips-line">${gaps}</div>` : ""}
         <div class="list">${group.books.map((b) => bookRow(b, `${b.seriesNumber ? "#" + b.seriesNumber + " · " : ""}${authorsText(b)}`)).join("")}</div>
       </section>`;
@@ -291,6 +298,10 @@ function renderHome() {
   const locationChips = locations.length
     ? `<div class="filters">${[`<button class="chip ${S.location ? "" : "on"}" data-location="">Any room</button>`, ...locations.map((loc) => `<button class="chip ${S.location === loc ? "on" : ""}" data-location="${esc(loc)}">${esc(loc)}</button>`)].join("")}</div>`
     : "";
+  const formats = knownFormats();
+  const formatChips = formats.length
+    ? `<div class="filters">${[`<button class="chip ${S.format ? "" : "on"}" data-format="">Any format</button>`, ...formats.map((fmt) => `<button class="chip ${S.format === fmt ? "on" : ""}" data-format="${esc(fmt)}">${esc(fmt)}</button>`)].join("")}</div>`
+    : "";
   const body = S.filter === "series" ? seriesView(listedBooks()) : empty;
 
   $("#home").innerHTML = `${hint}${backupBanner()}
@@ -321,6 +332,7 @@ function renderHome() {
     </section>
     <div class="filters">${FILTERS.map((f) => `<button class="chip ${S.filter === f.id ? "on" : ""}" data-filter="${f.id}">${f.label}</button>`).join("")}</div>
     ${locationChips}
+    ${formatChips}
     <div class="toolbar">
       <label class="sort">Sort
         <select id="sortSel">${SORTS.map((s) => `<option value="${s.id}" ${S.settings.sort === s.id ? "selected" : ""}>${s.label}</option>`).join("")}</select>
@@ -504,6 +516,12 @@ function viewId(v) {
 }
 
 function draw() {
+  const activeLoans = S.loans.filter((l) => l.status === "active").length;
+  const loansCount = $("#loansCount");
+  if (loansCount) {
+    loansCount.hidden = !activeLoans;
+    loansCount.textContent = String(activeLoans);
+  }
   $$(".nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === S.view));
   $$(".screen").forEach((s) => s.classList.toggle("hidden", s.id !== viewId(S.view)));
   $("#searchWrap").classList.toggle("hidden", S.view !== "home" && S.view !== "loans" && S.view !== "people");
@@ -665,14 +683,21 @@ function confirmReturn(loanId) {
 
 async function addSeriesGap(token) {
   const [seriesName, num] = String(token || "").split(":");
-  S.q = `${seriesName} ${num}`;
-  $("#searchBox").value = S.q;
-  addSheet(false);
-  S.addTab = "search";
-  renderAddPane();
-  const qt = $("#qt");
-  if (qt) qt.value = `${seriesName} book ${num}`;
-  toast(`Search for ${seriesName} #${num}, then add it to Wishlist.`);
+  if (!seriesName || !num) return;
+  const existing = S.books.find((b) => b.seriesName === seriesName && String(b.seriesNumber) === String(num));
+  if (existing) return openBook(existing.id);
+  const book = blankBook({
+    title: `${seriesName} #${num}`,
+    seriesName,
+    seriesNumber: String(num),
+    ownership: "owned",
+    readingStatus: "tbr",
+    source: "series-gap",
+  });
+  await saveBook(book);
+  S.books.unshift(book);
+  toast(`Added ${seriesName} #${num} to TBR`);
+  draw();
 }
 
 function addSheet(batch = false, { keepHits = false, bookstore = false } = {}) {
@@ -907,16 +932,19 @@ async function openBook(id) {
     }
     <section class="panel">
       <h2>Quotes & Notes</h2>
-      ${(book.quotes || []).length ? book.quotes.map((q) => `<blockquote class="quote">${esc(q.text)}${q.page ? `<span class="hint"> · p. ${esc(q.page)}</span>` : ""}${q.photoDataUrl ? `<img class="quote-photo" src="${esc(q.photoDataUrl)}" alt="Page photo" />` : ""}</blockquote>`).join("") : `<p class="hint">Save a favorite line, a page number, or a photo of the page.</p>`}
-      <div class="field"><label for="quoteText">Favorite quote</label><textarea id="quoteText" placeholder="A line worth keeping"></textarea></div>
-      ${field("Page", "quotePage", "", 'inputmode="numeric"')}
+      ${(book.quotes || []).length ? book.quotes.map((q) => `<blockquote class="quote">${esc(q.text)}${q.page ? `<span class="hint"> · p. ${esc(q.page)}</span>` : ""}${q.photoDataUrl ? `<img class="quote-photo" src="${esc(q.photoDataUrl)}" alt="Page photo" />` : ""}<div class="btn-row"><button class="btn ghost" data-act="edit-quote" data-id="${esc(q.id)}">Edit quote</button><button class="btn ghost" data-act="delete-quote" data-id="${esc(q.id)}">Delete quote</button></div></blockquote>`).join("") : `<p class="hint">Save a favorite line, a page number, or a photo of the page.</p>`}
+      <div class="field"><label for="quoteText">Favorite quote</label><textarea id="quoteText" placeholder="A line worth keeping">${esc((book.quotes || []).find((q) => q.id === S.editingQuoteId)?.text || "")}</textarea></div>
+      ${field("Page", "quotePage", (book.quotes || []).find((q) => q.id === S.editingQuoteId)?.page || "", 'inputmode="numeric"')}
       <label class="btn ghost file-btn">Attach page photo<input id="quotePhoto" type="file" accept="image/*" capture="environment" /></label>
-      <button class="btn" data-act="save-quote">Save quote</button>
+      <button class="btn" data-act="save-quote">${S.editingQuoteId ? "Update quote" : "Save quote"}</button>
     </section>
     <label class="btn ghost file-btn">Replace cover photo<input id="detailCover" type="file" accept="image/*" capture="environment" /></label>
     ${
       loan
         ? `<section class="panel"><h2>${loan.direction === "in" ? "Borrowed" : "Checked out"}</h2><p class="hint">${esc(person?.name || "Someone")} · since ${esc(loan.checkoutDate)}${loan.dueDate ? " · due " + esc(loan.dueDate) : ""}</p>
+           <div class="field"><label>Borrower</label><select id="loanPersonEdit">${S.people.map((p) => `<option value="${p.id}" ${p.id === loan.personId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+           ${field("Due date", "editLoanDue", loan.dueDate || "", 'type="date"')}
+           <button class="btn ghost" data-act="save-loan" data-id="${loan.id}">Save loan</button>
            <button class="btn" data-return="${loan.id}">Mark returned</button></section>`
         : `<section class="panel"><h2>Lending</h2>
             <div class="field"><label>Person</label><select id="loanPerson"><option value="">Choose…</option>${S.people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
@@ -1297,10 +1325,50 @@ async function onAction(act, el) {
     const text = $("#quoteText")?.value.trim();
     if (!book || !text) return toast("Write the quote first.");
     const photo = $("#quotePhoto")?.files?.[0];
-    book.quotes = [...(book.quotes || []), { id: uid(), text, page: $("#quotePage")?.value.trim() || "", photoDataUrl: photo ? await compressImage(photo) : "" }];
+    const page = $("#quotePage")?.value.trim() || "";
+    if (S.editingQuoteId) {
+      book.quotes = (book.quotes || []).map((q) =>
+        q.id === S.editingQuoteId
+          ? { ...q, text, page, photoDataUrl: photo ? undefined : q.photoDataUrl }
+          : q
+      );
+      if (photo) {
+        const compressed = await compressImage(photo);
+        book.quotes = book.quotes.map((q) => (q.id === S.editingQuoteId ? { ...q, photoDataUrl: compressed } : q));
+      }
+      S.editingQuoteId = "";
+      await saveBook(book);
+      toast("Quote updated");
+      return openBook(book.id);
+    }
+    book.quotes = [...(book.quotes || []), { id: uid(), text, page, photoDataUrl: photo ? await compressImage(photo) : "" }];
     await saveBook(book);
     toast("Quote saved");
     return openBook(book.id);
+  }
+  if (act === "edit-quote") {
+    S.editingQuoteId = el.dataset.id;
+    return openBook(S.active);
+  }
+  if (act === "delete-quote") {
+    const book = bookById(S.active);
+    if (!book) return;
+    book.quotes = (book.quotes || []).filter((q) => q.id !== el.dataset.id);
+    if (S.editingQuoteId === el.dataset.id) S.editingQuoteId = "";
+    await saveBook(book);
+    toast("Quote deleted");
+    draw();
+    return openBook(book.id);
+  }
+  if (act === "save-loan") {
+    const loan = S.loans.find((l) => l.id === el.dataset.id);
+    if (!loan) return;
+    loan.personId = $("#loanPersonEdit")?.value || loan.personId;
+    loan.dueDate = $("#editLoanDue")?.value || "";
+    await saveLoan(loan);
+    toast("Loan updated");
+    draw();
+    return openBook(loan.bookId);
   }
   if (act === "log-reread") {
     const book = bookById(S.active);
@@ -1433,6 +1501,7 @@ async function onAction(act, el) {
     const id = S.active;
     S.books = S.books.filter((b) => b.id !== id);
     S.loans = S.loans.filter((l) => l.bookId !== id);
+    S.editingQuoteId = "";
     await deleteBook(id);
     await closeSheet();
     toast("Removed");
@@ -1675,6 +1744,11 @@ function bind() {
     const loc = e.target.closest("[data-location]");
     if (loc) {
       S.location = loc.dataset.location || "";
+      return renderHome();
+    }
+    const format = e.target.closest("[data-format]");
+    if (format) {
+      S.format = format.dataset.format || "";
       return renderHome();
     }
     const pickLoc = e.target.closest("[data-pick-location]");

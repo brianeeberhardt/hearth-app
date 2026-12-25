@@ -278,6 +278,7 @@ export function matchesQuery(book, q, extras = "") {
     book.review,
     book.description,
     book.conditionNotes,
+    (book.quotes || []).map((q) => q.text).join(" "),
     extras,
   ]
     .join(" ")

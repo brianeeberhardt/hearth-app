@@ -32,6 +32,7 @@ export function groupSeries(books) {
         gaps,
         progressLabel: numbered.length ? `Book ${numbered.join(", ")}` : `${owned.length} of ${ordered.length} owned`,
         ownedLabel: `${owned.length} of ${ordered.length} owned`,
+        completionPct: ordered.length ? Math.round((owned.length / ordered.length) * 100) : 0,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

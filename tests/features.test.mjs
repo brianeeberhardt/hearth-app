@@ -22,6 +22,7 @@ test("series grouping sorts by number and reports owned progress", () => {
   );
   assert.equal(groups[0].ownedCount, 3);
   assert.match(`${groups[0].ownedLabel} ${groups[0].progressLabel}`, /3 of 4 owned|Book .*1, 2, 4/);
+  assert.equal(groups[0].completionPct, 75);
 });
 
 test("series gap detection flags missing numbered books", () => {

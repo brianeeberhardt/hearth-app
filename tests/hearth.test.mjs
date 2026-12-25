@@ -5,6 +5,7 @@ import {
   blankBook,
   computeStats,
   filterBooks,
+  matchesQuery,
   isOverdue,
   migrateLegacyBook,
   normalizeIsbn,
@@ -47,6 +48,15 @@ test("filters owned, TBR, and wishlist separately", () => {
   assert.equal(filterBooks(books, { filter: "tbr" }).map((b) => b.title).join(), "A");
   assert.equal(filterBooks(books, { filter: "wishlist" }).map((b) => b.title).join(), "B");
   assert.equal(filterBooks(books, { filter: "all", q: "circe" }).length, 1);
+});
+
+test("search matches saved quote text", () => {
+  const book = blankBook({
+    title: "Quote Book",
+    quotes: [{ id: "q1", text: "moonlit inscription", page: "12" }],
+  });
+  assert.equal(matchesQuery(book, "moonlit"), true);
+  assert.equal(filterBooks([book], { filter: "all", q: "inscription" }).length, 1);
 });
 
 test("sorts by title and rating", () => {
