@@ -282,7 +282,7 @@ async function run() {
     await page.goto(BASE, { waitUntil: "networkidle" });
     await waitReady(page);
     await page.locator("#addBtn").click();
-    await page.getByRole("button", { name: "Cover" }).click();
+    await page.locator("[data-addtab=cover]").click();
     await page.fill("#fTitle", "Cover Fallback Book");
     await page.fill("#fAuthors", "A. Reader");
     await page.locator("[data-act=save-new]").click();

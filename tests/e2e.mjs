@@ -170,6 +170,51 @@ async function run() {
     await context.close();
   });
 
+  await check("scan cover UI and updated PWA icons", async () => {
+    const context = await browser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    attachErrors(page, errors);
+    await skipSplash(page);
+    await page.goto(BASE, { waitUntil: "networkidle" });
+    const icons = await page.evaluate(async () => {
+      const read = async (href) => {
+        const res = await fetch(href);
+        const buf = await res.arrayBuffer();
+        return { ok: res.ok, type: res.headers.get("content-type"), bytes: buf.byteLength };
+      };
+      const apple = document.querySelector('link[rel="apple-touch-icon"]');
+      const favicon = document.querySelector('link[rel="icon"][type="image/png"]');
+      const manifest = await (await fetch("./manifest.json")).json();
+      return {
+        appleHref: apple?.getAttribute("href"),
+        appleSizes: apple?.getAttribute("sizes"),
+        faviconHref: favicon?.getAttribute("href"),
+        manifestIcons: (manifest.icons || []).map((icon) => icon.src),
+        appleFile: await read("./icons/apple-touch-icon.png"),
+        icon192: await read("./icons/icon-192.png"),
+        icon512: await read("./icons/icon-512.png"),
+      };
+    });
+    if (icons.appleHref !== "./icons/apple-touch-icon.png" || icons.appleSizes !== "180x180") {
+      throw new Error("Apple touch icon link is missing or wrong");
+    }
+    if (icons.faviconHref !== "./icons/icon-192.png") throw new Error("PNG favicon missing");
+    if (!icons.manifestIcons.includes("icons/icon-192.png") || !icons.manifestIcons.includes("icons/icon-512.png")) {
+      throw new Error("Manifest is missing PNG icons");
+    }
+    if (!icons.appleFile.ok || icons.appleFile.bytes < 10000) throw new Error("Apple touch icon did not update");
+    if (!icons.icon192.ok || !icons.icon512.ok) throw new Error("PWA PNG icons failed to load");
+    await page.locator("#addBtn").click();
+    await page.locator("[data-addtab=coverscan]").click();
+    await page.waitForSelector("text=Snap Cover");
+    const capture = await page.locator("#coverScanFile").getAttribute("capture");
+    if (capture !== "environment") throw new Error("Snap Cover is not using the rear camera");
+    await page.locator("[data-addtab=check]").click();
+    await page.waitForSelector("#coverScanFile");
+    await assertNoOverflow(page);
+    await context.close();
+  });
+
   await check("series, bookstore check, location, quotes, and reread details", async () => {
     const context = await browser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
     const page = await context.newPage();

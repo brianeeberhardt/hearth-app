@@ -85,6 +85,7 @@ import {
   whyYouMightLike,
 } from "./js/ada.js";
 import { playSplash } from "./js/splash.js";
+import { fileToCoverDataUrl, identifyCover, resizeCoverPhoto } from "./js/coverScan.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -116,6 +117,8 @@ const S = {
   editingQuoteId: "",
   bookstore: false,
   checkHit: null,
+  coverSnap: "",
+  coverQuery: "",
 };
 
 function toast(msg) {
@@ -714,6 +717,7 @@ function addSheet(batch = false, { keepHits = false, bookstore = false } = {}) {
       ${[
         ["check", "Check"],
         ["scan", "Scan"],
+        ["coverscan", "Scan Cover"],
         ["batch", "Batch"],
         ["isbn", "ISBN"],
         ["search", "Search"],
@@ -751,18 +755,31 @@ function renderAddPane() {
   S.batch = S.addTab === "batch";
   if (S.addTab === "check") {
     S.bookstore = true;
-    pane.innerHTML = `<p class="hint">Scan a barcode or type an ISBN or title. Hearth will say whether it is already on the shelf before you add anything.</p>
+    pane.innerHTML = `<p class="hint">Scan a barcode, snap the front cover, or type an ISBN or title. Hearth will say whether it is already on the shelf before you add anything.</p>
       <div id="liveScan" class="scanner"></div>
       <button class="btn" data-act="live-scan">${S.scanning ? "Scanning…" : "Start camera"}</button>
-      ${field("ISBN or title", "checkQuery", "", 'placeholder="ISBN or title"')}
+      <label class="btn ghost file-btn">Snap Cover<input id="coverScanFile" type="file" accept="image/*" capture="environment" /></label>
+      ${field("ISBN or title", "checkQuery", S.coverQuery || "", 'placeholder="ISBN or title"')}
       <button class="btn ghost" data-act="bookstore-check">Check this book</button>
+      <p class="hint" id="coverScanStatus"></p>
+      <div id="coverScanPreview"></div>
       <div id="checkBanner"></div>`;
+  } else if (S.addTab === "coverscan") {
+    S.bookstore = false;
+    pane.innerHTML = `<p class="hint">Point the rear camera at the front cover. Hearth will read the title and search the catalog, even for vintage books with no barcode.</p>
+      <label class="btn file-btn">Snap Cover<input id="coverScanFile" type="file" accept="image/*" capture="environment" /></label>
+      <label class="btn ghost file-btn">Upload cover photo<input id="coverScanUpload" type="file" accept="image/*" /></label>
+      <div id="coverScanPreview"></div>
+      <p class="hint" id="coverScanStatus">Snap a cover to begin.</p>
+      ${field("Detected from cover", "coverQuery", S.coverQuery || "", 'placeholder="Title and author"')}
+      <button class="btn ghost" data-act="cover-search">Search this cover</button>`;
   } else if (S.addTab === "scan" || S.addTab === "batch") {
     S.bookstore = false;
     pane.innerHTML = `<p class="hint">${S.batch ? "Scan several books in a row. Each hit joins the queue." : "Live camera, a photo of the barcode, or type the ISBN if the camera is fussy."}</p>
       <div id="liveScan" class="scanner"></div>
       <button class="btn" data-act="live-scan">${S.scanning ? "Scanning…" : "Start camera"}</button>
       <button class="btn ghost" data-act="switch-cam">Switch camera</button>
+      <button class="btn ghost" data-act="open-cover-scan">Scan Cover</button>
       <label class="btn ghost file-btn">Photograph barcode<input id="barcodeFile" type="file" accept="image/*" capture="environment" /></label>
       <label class="btn ghost file-btn">Upload barcode photo<input id="barcodeUpload" type="file" accept="image/*" /></label>
       <p class="hint" id="scanStatus">${scannerAvailable() ? (nativeDetectorAvailable() ? "Using the phone barcode detector when it is available." : "Using the built-in scanner.") : "Scanner library unavailable — use ISBN lookup."}</p>`;
@@ -800,6 +817,7 @@ function renderHits(list) {
     .map(
       (b, i) => `<div class="result-card">
         <button class="result" data-hit="${i}">${coverImg(b)}<div><h3>${esc(b.title)}</h3><p>${esc(authorsText(b))}${b.year ? " · " + esc(b.year) : ""}</p></div><span class="chip">${S.batch ? "Queue" : "Add"}</span></button>
+        ${!b.coverUrl && S.coverSnap ? `<button class="btn ghost" data-use-cover="${i}">Use my cover photo</button>` : ""}
         ${discoverActions(b, { hitIndex: i })}
       </div>`
     )
@@ -1303,6 +1321,11 @@ async function onAction(act, el) {
   if (act === "add") return addSheet(false);
   if (act === "bookstore") return addSheet(false, { bookstore: true });
   if (act === "bookstore-check") return runBookstoreCheck($("#checkQuery")?.value || "");
+  if (act === "open-cover-scan") {
+    S.addTab = "coverscan";
+    return renderAddPane();
+  }
+  if (act === "cover-search") return searchDetectedCover($("#coverQuery")?.value || S.coverQuery);
   if (act === "check-own") {
     const book = bookById(el.dataset.id);
     if (!book) return;
@@ -1672,6 +1695,46 @@ async function readCoverFile(file) {
   toast("Cover photo saved on this device");
 }
 
+async function searchDetectedCover(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return toast("Edit the detected title, then search.");
+  S.coverQuery = value;
+  if (S.bookstore || S.addTab === "check") return runBookstoreCheck(value);
+  try {
+    toast("Searching catalogs…");
+    const hits = looksLikeIsbn(value) ? [await lookupIsbn(value)].filter(Boolean) : await searchCatalog(value, "", value);
+    if (!hits.length) return toast("No hits. Edit the detected title or add the book by hand.");
+    renderHits(hits);
+  } catch {
+    toast("Search failed. Check the connection or edit the detected title.");
+  }
+}
+
+async function readCoverScanFile(file) {
+  if (!file) return;
+  const status = $("#coverScanStatus");
+  try {
+    if (status) status.textContent = "Reading cover…";
+    const raw = await fileToCoverDataUrl(file);
+    S.coverSnap = await resizeCoverPhoto(raw, 900, 0.74);
+    const preview = $("#coverScanPreview");
+    if (preview) preview.innerHTML = `<img class="cover-preview" src="${S.coverSnap}" alt="Snapped cover" />`;
+    const identity = await identifyCover(S.coverSnap, {
+      onStatus: (text) => {
+        if (status) status.textContent = text;
+      },
+    });
+    S.coverQuery = identity.query || identity.title || "";
+    const queryField = $("#coverQuery") || $("#checkQuery");
+    if (queryField) queryField.value = S.coverQuery;
+    if (status) status.textContent = S.coverQuery ? `Detected from cover: ${S.coverQuery}` : "Could not read the cover. Type the title and search.";
+    if (S.coverQuery) await searchDetectedCover(S.coverQuery);
+  } catch (err) {
+    if (status) status.textContent = err.message || "Could not read that cover. Type the title instead.";
+    toast(err.message || "Could not read that cover.");
+  }
+}
+
 function bind() {
   $("#addBtn").onclick = () => addSheet(false);
   $("#checkBtn").onclick = () => addSheet(false, { bookstore: true });
@@ -1718,9 +1781,17 @@ function bind() {
       S.scanning = false;
       return renderAddPane();
     }
+    const useCover = e.target.closest("[data-use-cover]");
+    if (useCover) {
+      const hitBook = S.hits[+useCover.dataset.useCover];
+      if (hitBook && S.coverSnap) hitBook.coverDataUrl = S.coverSnap;
+      toast("Cover photo will be used for this book");
+      return renderHits(S.hits);
+    }
     const hit = e.target.closest("[data-hit]");
     if (hit) {
       const book = { ...S.hits[+hit.dataset.hit], id: uid(), dateAdded: today() };
+      if (!book.coverUrl && !book.coverDataUrl && S.coverSnap) book.coverDataUrl = S.coverSnap;
       return commitBook(book);
     }
     const research = e.target.closest("[data-research-author]");
@@ -1785,6 +1856,9 @@ function bind() {
     }
     if ((e.target.id === "coverFile" || e.target.id === "coverUpload") && e.target.files[0]) {
       await readCoverFile(e.target.files[0]);
+    }
+    if ((e.target.id === "coverScanFile" || e.target.id === "coverScanUpload") && e.target.files[0]) {
+      await readCoverScanFile(e.target.files[0]);
     }
     if (e.target.id === "detailCover" && e.target.files[0]) {
       const book = bookById(S.active);

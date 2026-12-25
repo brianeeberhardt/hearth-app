@@ -1,4 +1,4 @@
-const CACHE = "hearth-v10";
+const CACHE = "hearth-v11";
 const PRECACHE = [
   "./",
   "./index.html",
@@ -11,7 +11,6 @@ const PRECACHE = [
   "./js/backupNudge.js",
   "./assets/hearth-splash-poster.jpg",
   "./manifest.json",
-  "./icons/icon.svg",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -25,6 +24,8 @@ const PRECACHE = [
   "./js/scanner.js",
   "./js/ada.js",
   "./js/discover.js",
+  "./js/coverScan.js",
+  "./vendor/tesseract.min.js",
 ];
 
 self.addEventListener("install", (event) => {
