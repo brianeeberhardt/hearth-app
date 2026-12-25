@@ -44,6 +44,10 @@ async function assertNoOverflow(page) {
 async function run() {
   const server = await ensureServer();
   const browser = await chromium.launch();
+  const videoBrowser = await chromium.launch({
+    channel: "chrome",
+    args: ["--autoplay-policy=no-user-gesture-required"],
+  });
   const errors = [];
   let failed = 0;
 
@@ -57,41 +61,31 @@ async function run() {
     }
   };
 
-  await check("splash renders THE HEARTH books, shelves, opens doors, skips, and replays", async () => {
-    const context = await browser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
+  await check("splash renders the photorealistic video, skips, and replays", async () => {
+    const context = await videoBrowser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
     const page = await context.newPage();
     attachErrors(page, errors);
     await page.goto(BASE, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#splash:not([hidden]) .splash-glyph", { timeout: 4000 });
-    const letters = await page.$$eval("[data-splash-letter]", (els) => els.map((el) => el.dataset.splashLetter).join(""));
-    if (letters !== "THEHEARTH") throw new Error("Expected THEHEARTH glyphs, got " + letters);
-    const glyphCount = await page.locator("[data-splash-letter]").count();
-    if (glyphCount !== 9) throw new Error("Expected 9 splash letter sculptures, got " + glyphCount);
-    const tomeCount = await page.locator("[data-tome]").count();
-    if (tomeCount < 29) throw new Error("Expected stacked sculpture books, got " + tomeCount);
-    const printedLetters = await page.locator(".splash-letter").count();
-    if (printedLetters !== 0) throw new Error("Splash still prints letters on pages");
-    const topT = await page.$$eval(".splash-row-top [data-splash-letter='T'] [data-role]", (els) => els.map((el) => el.dataset.role).join(","));
-    const heroT = await page.$$eval(".splash-row-hero [data-splash-letter='T'] [data-role]", (els) => els.map((el) => el.dataset.role).join(","));
-    if (topT !== "cross,stem" || heroT !== "cross,stem") throw new Error("T is not sculpted from stacked books: " + topT + " / " + heroT);
-    const heroH = await page.$$eval(".splash-row-hero [data-splash-letter='H'] [data-role]", (els) => els.map((el) => el.dataset.role).join("|"));
-    if (heroH !== "pillar-left|cross|pillar-right|pillar-left|cross|pillar-right") {
-      throw new Error("H is not sculpted from stacked books: " + heroH);
-    }
-    const sculptureBox = await page.locator(".splash-books").boundingBox();
-    if (!sculptureBox) throw new Error("Book sculpture missing");
-    if (sculptureBox.x < 0 || sculptureBox.x + sculptureBox.width > 390) {
-      throw new Error("THE HEARTH sculpture clips at iPhone width");
-    }
-    await page.waitForTimeout(780);
-    await page.screenshot({ path: "/opt/cursor/artifacts/splash_the_hearth_sculpture.png" });
-    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-shelving"), null, { timeout: 2800 });
-    await page.waitForTimeout(340);
-    await page.screenshot({ path: "/opt/cursor/artifacts/splash_shelving.png" });
-    await page.waitForFunction(() => document.getElementById("splash")?.classList.contains("is-opening"), null, { timeout: 2200 });
-    await page.waitForTimeout(360);
-    await page.screenshot({ path: "/opt/cursor/artifacts/splash_doors_open.png" });
-    await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2800 });
+    await page.waitForSelector("#splash:not([hidden]) .splash-video", { timeout: 4000 });
+    const media = await page.locator(".splash-video").evaluate((video) => ({
+      src: video.getAttribute("src"),
+      poster: video.getAttribute("poster"),
+      muted: video.muted,
+      playsInline: video.playsInline || video.hasAttribute("playsinline"),
+      autoplay: video.autoplay,
+    }));
+    if (media.src !== "./assets/hearth-splash.mp4") throw new Error("Splash video src mismatch: " + media.src);
+    if (media.poster !== "./assets/hearth-splash-poster.jpg") throw new Error("Splash poster mismatch: " + media.poster);
+    if (!media.muted || !media.playsInline || !media.autoplay) throw new Error("Splash video is missing muted/playsinline/autoplay");
+    const skipVisible = await page.locator(".splash-skip").isVisible();
+    if (!skipVisible) throw new Error("Skip pill missing");
+    await page.waitForFunction(() => {
+      const video = document.querySelector(".splash-video");
+      return Boolean(video && !video.hidden && video.readyState >= 2 && video.currentTime > 0.2);
+    }, null, { timeout: 5000 });
+    await page.screenshot({ path: "/opt/cursor/artifacts/splash_video.png" });
+    await page.locator(".splash-skip").click({ force: true });
+    await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 1500 });
     await page.waitForSelector("#home", { timeout: 2000 });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(400);
@@ -102,13 +96,13 @@ async function run() {
     await skipPage.goto(BASE, { waitUntil: "domcontentloaded" });
     await skipPage.evaluate(() => sessionStorage.removeItem("hearth-splash-played"));
     await skipPage.reload({ waitUntil: "domcontentloaded" });
-    await skipPage.waitForSelector("#splash:not([hidden])", { timeout: 3000 });
+    await skipPage.waitForSelector("#splash:not([hidden]) .splash-video", { timeout: 3000 });
     await skipPage.locator("#splash").click({ force: true });
     await skipPage.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 1500 });
     await skipPage.close();
     await page.locator(".nav button[data-view=settings]").click();
     await page.getByRole("button", { name: "Replay Opening" }).click();
-    await page.waitForSelector("#splash:not([hidden]) .splash-glyph", { timeout: 3000 });
+    await page.waitForSelector("#splash:not([hidden]) .splash-video", { timeout: 3000 });
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2000 });
     await assertNoOverflow(page);
@@ -217,6 +211,7 @@ async function run() {
   });
 
   await browser.close();
+  await videoBrowser.close();
   if (server) server.kill();
 
   const serious = errors.filter((e) => !/favicon|covers.openlibrary|Failed to load resource/i.test(e));

@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SPLASH_GLYPH_PARTS,
-  SPLASH_HERO,
-  SPLASH_LETTERS,
+  SPLASH_FALLBACK_MS,
+  SPLASH_FADE_MS,
+  SPLASH_FULL_MS,
+  SPLASH_POSTER_SRC,
+  SPLASH_REDUCED_MS,
   SPLASH_SESSION_KEY,
-  SPLASH_TITLE,
-  SPLASH_TOP,
+  SPLASH_VIDEO_SRC,
   markSplashPlayed,
   prefersReducedMotion,
   shouldPlaySplash,
@@ -29,60 +30,27 @@ function memoryStorage(seed = {}) {
   };
 }
 
-test("splash letters spell THE HEARTH across nine book-sculpture glyphs", () => {
-  assert.deepEqual(SPLASH_TOP, ["T", "H", "E"]);
-  assert.deepEqual(SPLASH_HERO, ["H", "E", "A", "R", "T", "H"]);
-  assert.deepEqual(SPLASH_LETTERS, ["T", "H", "E", "H", "E", "A", "R", "T", "H"]);
-  assert.equal(SPLASH_TITLE, "THE HEARTH");
+test("splash markup uses the photorealistic video and poster assets", () => {
   const html = splashMarkup();
-  assert.equal((html.match(/data-splash-letter="/g) || []).length, 9);
-  assert.match(html, /splash-door-left/);
-  assert.match(html, /splash-door-right/);
+  assert.equal(SPLASH_VIDEO_SRC, "./assets/hearth-splash.mp4");
+  assert.equal(SPLASH_POSTER_SRC, "./assets/hearth-splash-poster.jpg");
+  assert.match(html, /<video[^>]*class="splash-video"/);
+  assert.match(html, /src="\.\/assets\/hearth-splash\.mp4"/);
+  assert.match(html, /poster="\.\/assets\/hearth-splash-poster\.jpg"/);
+  assert.match(html, /autoplay/);
+  assert.match(html, /muted/);
+  assert.match(html, /playsinline/);
+  assert.match(html, /webkit-playsinline/);
+  assert.match(html, /preload="auto"/);
+  assert.match(html, /class="splash-skip"/);
+  assert.doesNotMatch(html, /splash-glyph|splash-tome|data-splash-letter/);
 });
 
-test("each THE HEARTH letter is sculpted from stacked books, not printed page letters", () => {
-  assert.deepEqual(
-    SPLASH_GLYPH_PARTS.T.map((part) => part.role),
-    ["cross", "stem"]
-  );
-  assert.deepEqual(
-    SPLASH_GLYPH_PARTS.H.map((part) => part.role),
-    ["pillar-left", "cross", "pillar-right"]
-  );
-  assert.deepEqual(
-    SPLASH_GLYPH_PARTS.E.map((part) => part.role),
-    ["spine", "bar-top", "bar-mid", "bar-bottom"]
-  );
-  assert.deepEqual(
-    SPLASH_GLYPH_PARTS.A.map((part) => part.role),
-    ["leg-left", "cross", "leg-right"]
-  );
-  assert.deepEqual(
-    SPLASH_GLYPH_PARTS.R.map((part) => part.role),
-    ["spine", "bar-top", "loop-right", "bar-mid", "leg"]
-  );
-
-  const html = splashMarkup();
-  assert.equal((html.match(/class="splash-letter"/g) || []).length, 0);
-  assert.doesNotMatch(html, /splash-leaf-right"><span class="splash-letter"/);
-
-  const tomes = html.match(/data-tome="/g) || [];
-  assert.ok(tomes.length >= 29, `Expected stacked sculpture books, got ${tomes.length}`);
-
-  for (const letter of ["T", "H", "E", "A", "R"]) {
-    const glyph = html.match(new RegExp(`data-splash-letter="${letter}"[\\s\\S]*?</div>\\s*</div>`));
-    assert.ok(glyph, `Missing sculpture glyph for ${letter}`);
-  }
-
-  assert.match(html, /data-splash-letter="T"[\s\S]*data-role="cross"[\s\S]*data-role="stem"/);
-  assert.match(html, /data-splash-letter="H"[\s\S]*data-role="pillar-left"[\s\S]*data-role="cross"[\s\S]*data-role="pillar-right"/);
-  assert.match(html, /data-splash-letter="E"[\s\S]*data-role="spine"[\s\S]*data-role="bar-top"[\s\S]*data-role="bar-mid"[\s\S]*data-role="bar-bottom"/);
-  assert.match(html, /data-splash-letter="A"[\s\S]*data-role="leg-left"[\s\S]*data-role="cross"[\s\S]*data-role="leg-right"/);
-  assert.match(html, /data-splash-letter="R"[\s\S]*data-role="spine"[\s\S]*data-role="bar-top"[\s\S]*data-role="loop-right"[\s\S]*data-role="bar-mid"[\s\S]*data-role="leg"/);
-  assert.match(html, /data-orient="h"/);
-  assert.match(html, /data-orient="v"/);
-  assert.match(html, /splash-tome-pages/);
-  assert.match(html, /splash-tome-gilt/);
+test("reduced motion markup shows the poster instead of the video", () => {
+  const html = splashMarkup({ reducedMotion: true });
+  assert.match(html, /class="splash-poster"/);
+  assert.match(html, /src="\.\/assets\/hearth-splash-poster\.jpg"/);
+  assert.doesNotMatch(html, /<video/);
 });
 
 test("cold launch plays the opening when the session has not seen it", () => {
@@ -102,13 +70,17 @@ test("replay forces the opening even after the session flag is set", () => {
   assert.equal(shouldPlaySplash({ storage, force: true }), true);
 });
 
-test("reduced motion uses a short crest instead of the full flutter", () => {
+test("full opening waits for the video while reduced motion uses a short poster hold", () => {
   const full = splashPlan({ reducedMotion: false });
   const reduced = splashPlan({ reducedMotion: true });
   assert.equal(full.mode, "full");
-  assert.ok(full.durationMs >= 3000 && full.durationMs <= 3400);
+  assert.equal(full.durationMs, SPLASH_FULL_MS);
+  assert.ok(full.durationMs >= 9000 && full.durationMs <= 10000);
   assert.equal(reduced.mode, "reduced");
-  assert.equal(reduced.durationMs, 800);
+  assert.equal(reduced.durationMs, SPLASH_REDUCED_MS);
+  assert.equal(SPLASH_REDUCED_MS, 1500);
+  assert.equal(SPLASH_FALLBACK_MS, 2200);
+  assert.ok(SPLASH_FADE_MS >= 600 && SPLASH_FADE_MS <= 700);
 });
 
 test("prefers-reduced-motion is read from matchMedia when available", () => {

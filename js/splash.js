@@ -1,56 +1,12 @@
 export const SPLASH_SESSION_KEY = "hearth-splash-played";
-export const SPLASH_TITLE = "THE HEARTH";
-export const SPLASH_TOP = ["T", "H", "E"];
-export const SPLASH_HERO = ["H", "E", "A", "R", "T", "H"];
-export const SPLASH_LETTERS = [...SPLASH_TOP, ...SPLASH_HERO];
-export const SPLASH_FULL_MS = 3200;
-export const SPLASH_REDUCED_MS = 800;
-export const SPLASH_SKIP_MS = 220;
-export const SPLASH_BEAT_CLOSE_MS = 1300;
-export const SPLASH_BEAT_SHELVE_MS = 1760;
-export const SPLASH_BEAT_DOORS_MS = 2300;
-
-export const SPLASH_GLYPH_PARTS = {
-  T: [
-    { role: "cross", orient: "h" },
-    { role: "stem", orient: "v" },
-  ],
-  H: [
-    { role: "pillar-left", orient: "v" },
-    { role: "cross", orient: "h" },
-    { role: "pillar-right", orient: "v" },
-  ],
-  E: [
-    { role: "spine", orient: "v" },
-    { role: "bar-top", orient: "h" },
-    { role: "bar-mid", orient: "h" },
-    { role: "bar-bottom", orient: "h" },
-  ],
-  A: [
-    { role: "leg-left", orient: "lean-left" },
-    { role: "cross", orient: "h" },
-    { role: "leg-right", orient: "lean-right" },
-  ],
-  R: [
-    { role: "spine", orient: "v" },
-    { role: "bar-top", orient: "h" },
-    { role: "loop-right", orient: "v" },
-    { role: "bar-mid", orient: "h" },
-    { role: "leg", orient: "lean-right" },
-  ],
-};
-
-const SPINE_TONES = ["clay", "gold", "sage", "slate", "leather", "burgundy", "cream", "moss", "ink"];
-
-export function splashTomes() {
-  const tomes = [];
-  for (const letter of SPLASH_LETTERS) {
-    for (const part of SPLASH_GLYPH_PARTS[letter]) {
-      tomes.push({ letter, ...part, index: tomes.length, tone: SPINE_TONES[tomes.length % SPINE_TONES.length] });
-    }
-  }
-  return tomes;
-}
+export const SPLASH_VIDEO_SRC = "./assets/hearth-splash.mp4";
+export const SPLASH_POSTER_SRC = "./assets/hearth-splash-poster.jpg";
+export const SPLASH_FULL_MS = 9500;
+export const SPLASH_REDUCED_MS = 1500;
+export const SPLASH_FALLBACK_MS = 2200;
+export const SPLASH_FADE_MS = 650;
+export const SPLASH_SKIP_MS = 280;
+export const SPLASH_END_LEAD_S = 0.5;
 
 export function prefersReducedMotion(matchMediaFn = globalThis.matchMedia) {
   if (typeof matchMediaFn !== "function") return false;
@@ -83,98 +39,17 @@ export function splashPlan({ reducedMotion = false } = {}) {
   return { mode: "full", durationMs: SPLASH_FULL_MS };
 }
 
-function tomeMarkup(tome) {
-  const delay = `${(tome.index % 8) * 36}ms`;
-  const flutter = `${(tome.index % 10) * 22}ms`;
-  return `<span class="splash-tome splash-tome-${tome.orient}" data-tome="${tome.index}" data-role="${tome.role}" data-orient="${tome.orient}" data-tone="${tome.tone}" style="--i:${tome.index};--float-delay:${delay};--flutter-delay:${flutter}">
-    <i class="splash-tome-cover"></i>
-    <i class="splash-tome-pages"></i>
-    <i class="splash-tome-gilt"></i>
-    <i class="splash-tome-leaf splash-tome-leaf-a"></i>
-    <i class="splash-tome-leaf splash-tome-leaf-b"></i>
-  </span>`;
+export function splashMarkup({ reducedMotion = false } = {}) {
+  if (reducedMotion) {
+    return `<img class="splash-poster" src="${SPLASH_POSTER_SRC}" alt="The Hearth" />
+      <button class="splash-skip" type="button">Skip</button>`;
+  }
+  return `<video class="splash-video" src="${SPLASH_VIDEO_SRC}" poster="${SPLASH_POSTER_SRC}" autoplay muted playsinline webkit-playsinline preload="auto"></video>
+    <img class="splash-poster splash-poster-fallback" src="${SPLASH_POSTER_SRC}" alt="" hidden />
+    <button class="splash-skip" type="button">Skip</button>`;
 }
 
-function glyphMarkup(letter, glyphIndex, row, tomes) {
-  const delay = `${glyphIndex * 70}ms`;
-  return `<div class="splash-glyph splash-glyph-${row}" data-splash-letter="${letter}" data-row="${row}" style="--g:${glyphIndex};--float-delay:${delay}">
-    ${tomes.map(tomeMarkup).join("")}
-  </div>`;
-}
-
-function neighborMarkup(side) {
-  const tones = side === "left"
-    ? ["#4a3525", "#3d4a3a", "#6a5438", "#8b5a3c"]
-    : ["#6a3a30", "#4a4030", "#2f3d48", "#5a4634"];
-  return tones
-    .map((color, i) => `<span class="splash-neighbor" style="--n:${i};--h:${58 + ((i * 7) % 18)}px;background:${color}"></span>`)
-    .join("");
-}
-
-function slotMarkup(tome) {
-  return `<span class="splash-slot" data-slot="${tome.index}" data-tone="${tome.tone}" style="--i:${tome.index}"></span>`;
-}
-
-function moteMarkup() {
-  return Array.from({ length: 20 }, (_, i) => `<span class="splash-mote" style="--m:${i}"></span>`).join("");
-}
-
-function doorMarkup(side, tomes) {
-  const top = side === "left" ? tomes.slice(0, 8) : tomes.slice(15, 22);
-  const low = side === "left" ? tomes.slice(8, 15) : tomes.slice(22);
-  return `<div class="splash-door splash-door-${side}">
-    <div class="splash-case-crown"></div>
-    <div class="splash-shelf-row">
-      ${neighborMarkup(side)}
-      ${top.map(slotMarkup).join("")}
-    </div>
-    <div class="splash-shelf-board"></div>
-    <div class="splash-shelf-row splash-shelf-row-low">
-      ${neighborMarkup(side === "left" ? "right" : "left")}
-      ${low.map(slotMarkup).join("")}
-    </div>
-    <div class="splash-shelf-board"></div>
-  </div>`;
-}
-
-export function splashMarkup() {
-  const tomes = splashTomes();
-  let cursor = 0;
-  const take = (letter) => {
-    const count = SPLASH_GLYPH_PARTS[letter].length;
-    const slice = tomes.slice(cursor, cursor + count);
-    cursor += count;
-    return slice;
-  };
-
-  return `<div class="splash-vignette"></div>
-    <div class="splash-glow"></div>
-    <div class="splash-motes" aria-hidden="true">${moteMarkup()}</div>
-    <div class="splash-stage">
-      <div class="splash-books" role="img" aria-label="The Hearth">
-        <div class="splash-row splash-row-top">
-          ${SPLASH_TOP.map((letter, i) => glyphMarkup(letter, i, "top", take(letter))).join("")}
-        </div>
-        <div class="splash-row splash-row-hero">
-          ${SPLASH_HERO.map((letter, i) => glyphMarkup(letter, i + 3, "hero", take(letter))).join("")}
-        </div>
-      </div>
-      <p class="splash-sub">Amber's Library</p>
-      <p class="splash-skip">Tap to skip</p>
-    </div>
-    <div class="splash-case" aria-hidden="true">
-      ${doorMarkup("left", tomes)}
-      ${doorMarkup("right", tomes)}
-      <div class="splash-seam"></div>
-    </div>
-    <div class="splash-crest" aria-hidden="true">
-      <p class="splash-crest-kicker">The</p>
-      <p class="splash-crest-mark">Hearth</p>
-      <p class="splash-sub">Amber's Library</p>
-    </div>`;
-}
-
-export function mountSplash(root = document) {
+export function mountSplash(root = document, { reducedMotion = false } = {}) {
   let el = root.getElementById("splash");
   if (!el) {
     el = root.createElement("div");
@@ -185,8 +60,16 @@ export function mountSplash(root = document) {
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "The Hearth opening");
   el.setAttribute("aria-modal", "true");
-  el.innerHTML = splashMarkup();
+  el.innerHTML = splashMarkup({ reducedMotion });
   el.hidden = false;
+  const video = el.querySelector(".splash-video");
+  if (video) {
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
+  }
   return el;
 }
 
@@ -203,7 +86,7 @@ export function playSplash({
   }
 
   const plan = splashPlan({ reducedMotion });
-  const el = mountSplash(root);
+  const el = mountSplash(root, { reducedMotion });
   el.dataset.mode = plan.mode;
   el.classList.add(plan.mode === "reduced" ? "is-reduced" : "is-playing");
   root.documentElement?.classList.add("splash-open");
@@ -211,20 +94,39 @@ export function playSplash({
 
   return new Promise((resolve) => {
     let settled = false;
+    const video = el.querySelector(".splash-video");
+    const fallbackPoster = el.querySelector(".splash-poster-fallback");
+
     const finish = (skipped) => {
       if (settled) return;
       settled = true;
       markSplashPlayed(storage);
+      if (video) {
+        try {
+          video.pause();
+        } catch {
+          /* ignore */
+        }
+      }
       el.classList.add("is-leaving");
-      const fade = skipped ? SPLASH_SKIP_MS : 240;
+      const fade = skipped ? SPLASH_SKIP_MS : SPLASH_FADE_MS;
       window.setTimeout(() => {
         el.hidden = true;
-        el.classList.remove("is-playing", "is-reduced", "is-leaving", "is-closing", "is-shelving", "is-opening");
+        el.classList.remove("is-playing", "is-reduced", "is-leaving", "is-fallback");
         root.documentElement?.classList.remove("splash-open");
         root.body?.classList.remove("splash-open");
         cleanup();
         resolve({ played: true, skipped, mode: plan.mode });
       }, fade);
+    };
+
+    const showPosterFallback = () => {
+      if (settled) return;
+      el.classList.add("is-fallback");
+      if (video) video.hidden = true;
+      if (fallbackPoster) fallbackPoster.hidden = false;
+      window.clearTimeout(doneTimer);
+      doneTimer = window.setTimeout(() => finish(false), SPLASH_FALLBACK_MS);
     };
 
     const onSkip = (event) => {
@@ -233,27 +135,35 @@ export function playSplash({
       finish(true);
     };
 
+    const onEnded = () => finish(false);
+    const onTimeUpdate = () => {
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      if (video.currentTime >= video.duration - SPLASH_END_LEAD_S) finish(false);
+    };
+    const onError = () => showPosterFallback();
+
     const cleanup = () => {
       el.removeEventListener("click", onSkip);
       window.removeEventListener("keydown", onSkip);
-      window.clearTimeout(closeTimer);
-      window.clearTimeout(shelveTimer);
-      window.clearTimeout(doorsTimer);
+      video?.removeEventListener("ended", onEnded);
+      video?.removeEventListener("timeupdate", onTimeUpdate);
+      video?.removeEventListener("error", onError);
       window.clearTimeout(doneTimer);
     };
 
     el.addEventListener("click", onSkip);
     window.addEventListener("keydown", onSkip);
 
-    let closeTimer = 0;
-    let shelveTimer = 0;
-    let doorsTimer = 0;
-    const doneTimer = window.setTimeout(() => finish(false), plan.durationMs);
+    let doneTimer = window.setTimeout(() => finish(false), plan.durationMs);
 
-    if (plan.mode === "full") {
-      closeTimer = window.setTimeout(() => el.classList.add("is-closing"), SPLASH_BEAT_CLOSE_MS);
-      shelveTimer = window.setTimeout(() => el.classList.add("is-shelving"), SPLASH_BEAT_SHELVE_MS);
-      doorsTimer = window.setTimeout(() => el.classList.add("is-opening"), SPLASH_BEAT_DOORS_MS);
+    if (plan.mode === "full" && video) {
+      video.addEventListener("ended", onEnded);
+      video.addEventListener("timeupdate", onTimeUpdate);
+      video.addEventListener("error", onError);
+      const playAttempt = video.play?.();
+      if (playAttempt && typeof playAttempt.then === "function") {
+        playAttempt.catch(() => showPosterFallback());
+      }
     }
   });
 }
