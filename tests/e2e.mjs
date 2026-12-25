@@ -255,6 +255,77 @@ async function run() {
     await context.close();
   });
 
+  await check("Help button opens How to Use from header and Data, with iPhone-safe layout", async () => {
+    const context = await browser.newContext({ viewport: IPHONE, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    attachErrors(page, errors);
+    await skipSplash(page);
+    await page.goto(BASE, { waitUntil: "networkidle" });
+
+    const helpBtn = page.getByRole("button", { name: "Help and How to Use" });
+    await helpBtn.waitFor({ timeout: 4000 });
+    const helpBox = await helpBtn.boundingBox();
+    if (!helpBox || helpBox.width < 44 || helpBox.height < 44) {
+      throw new Error("Header Help button is under 44px: " + JSON.stringify(helpBox));
+    }
+
+    for (const view of ["home", "loans", "stats", "people", "settings"]) {
+      await page.locator(`.nav button[data-view="${view}"]`).click();
+      if (!(await helpBtn.isVisible())) throw new Error("Help button missing on " + view);
+    }
+
+    await page.locator('.nav button[data-view="loans"]').click();
+    await helpBtn.click();
+    await page.waitForSelector("#sheet.open", { timeout: 4000 });
+    const headerGuide = await page.locator("#sheetBody").innerText();
+    if (!/How to Use Hearth/.test(headerGuide)) throw new Error("Header Help did not open the guide");
+    for (const title of [
+      "Cataloging Your Books",
+      "At the Bookstore",
+      "Series Tracker",
+      "Lending to Friends",
+      "Ask Ada",
+      "Quotes, Rooms, Formats",
+      "Backups, Updates",
+    ]) {
+      if (!headerGuide.includes(title)) throw new Error("Help guide missing section: " + title);
+    }
+    await assertNoOverflow(page);
+    const sheetOverflow = await page.locator("#sheetBody").evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    if (sheetOverflow) throw new Error("Help sheet overflowed horizontally");
+    await page.screenshot({ path: "/opt/cursor/artifacts/help_guide.png" });
+
+    await page.locator("#sheet [data-act=close]").click();
+    await page.waitForFunction(() => !document.getElementById("sheet")?.classList.contains("open"), null, { timeout: 3000 });
+    const loansStillOn = await page.locator('.nav button[data-view="loans"]').evaluate((el) => el.classList.contains("on"));
+    if (!loansStillOn) throw new Error("Closing Help did not return to the Loans tab");
+
+    await page.locator('.nav button[data-view="settings"]').click();
+    await page.getByRole("button", { name: "How to Use Hearth" }).click();
+    await page.waitForSelector("#sheet.open", { timeout: 4000 });
+    if (!/How to Use Hearth/.test(await page.locator("#sheetBody").innerText())) {
+      throw new Error("Data tab How to Use did not open the guide");
+    }
+
+    await page.getByRole("button", { name: "Go to Backup & Data" }).click();
+    await page.waitForFunction(() => !document.getElementById("sheet")?.classList.contains("open"), null, { timeout: 3000 });
+    const settingsOn = await page.locator('.nav button[data-view="settings"]').evaluate((el) => el.classList.contains("on"));
+    if (!settingsOn) throw new Error("Go to Backup & Data did not land on the Data tab");
+    if (!/Export JSON backup/.test(await page.locator("#settingsView").innerText())) {
+      throw new Error("Backup actions missing after Help shortcut");
+    }
+
+    await page.getByRole("button", { name: "How to Use Hearth" }).click();
+    await page.waitForSelector("#sheet.open", { timeout: 4000 });
+    await page.locator("#sheet").getByRole("button", { name: "Replay Opening" }).click();
+    await page.waitForSelector("#splash:not([hidden])", { timeout: 3000 });
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("splash")?.hidden, null, { timeout: 2000 });
+    await page.waitForFunction(() => !document.getElementById("sheet")?.classList.contains("open"), null, { timeout: 3000 });
+    await assertNoOverflow(page);
+    await context.close();
+  });
+
   await browser.close();
   await videoBrowser.close();
   if (server) server.kill();

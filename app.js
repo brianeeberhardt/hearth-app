@@ -86,6 +86,7 @@ import {
 } from "./js/ada.js";
 import { playSplash } from "./js/splash.js";
 import { fileToCoverDataUrl, identifyCover, resizeCoverPhoto } from "./js/coverScan.js";
+import { helpSheetHtml } from "./js/help.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -483,6 +484,11 @@ function renderSettings() {
       <h2>This copy of Hearth</h2>
       <p class="hint">The library lives on this device in IndexedDB. Export a backup before switching phones.</p>
       <p class="hint">${S.books.length} books · ${S.people.length} people · ${S.loans.length} loan records</p>
+    </section>
+    <section class="panel">
+      <h2>How to Use Hearth</h2>
+      <p class="hint">A short guide to adding books, bookstore checks, series, loans, Ada, quotes, and backups.</p>
+      <button class="btn ghost" data-act="open-help">How to Use Hearth</button>
     </section>
     <div class="stack">
       <button class="btn" data-act="export-json">Export JSON backup</button>
@@ -1316,8 +1322,27 @@ function bookForSimilar(token) {
   return bookById(token) || S.hits.find((b) => b.id === token) || S.lastAdded;
 }
 
+function openHelp() {
+  openSheet(helpSheetHtml());
+}
+
+async function goToBackupData() {
+  await closeSheet();
+  S.view = "settings";
+  draw();
+  requestAnimationFrame(() => {
+    document.querySelector("#settingsView [data-act='export-json']")?.scrollIntoView({ block: "nearest" });
+  });
+}
+
 async function onAction(act, el) {
   if (act === "close") return closeSheet();
+  if (act === "open-help") return openHelp();
+  if (act === "help-replay") {
+    await closeSheet();
+    return replayOpening();
+  }
+  if (act === "help-backup") return goToBackupData();
   if (act === "add") return addSheet(false);
   if (act === "bookstore") return addSheet(false, { bookstore: true });
   if (act === "bookstore-check") return runBookstoreCheck($("#checkQuery")?.value || "");
@@ -1738,6 +1763,7 @@ async function readCoverScanFile(file) {
 function bind() {
   $("#addBtn").onclick = () => addSheet(false);
   $("#checkBtn").onclick = () => addSheet(false, { bookstore: true });
+  $("#helpBtn").onclick = () => openHelp();
   $("#replaySplash").onclick = () => replayOpening();
   $("#searchBox").addEventListener("input", (e) => {
     S.q = e.target.value;

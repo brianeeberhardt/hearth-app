@@ -1,4 +1,4 @@
-const CACHE = "hearth-v11";
+const CACHE = "hearth-v12";
 const PRECACHE = [
   "./",
   "./index.html",
@@ -25,6 +25,7 @@ const PRECACHE = [
   "./js/ada.js",
   "./js/discover.js",
   "./js/coverScan.js",
+  "./js/help.js",
   "./vendor/tesseract.min.js",
 ];
 
