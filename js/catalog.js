@@ -1,4 +1,5 @@
 import { blankBook, isbnDigits, normalizeIsbn } from "./model.js";
+import { parseSeriesHint } from "./series.js";
 import { openLibraryCover } from "./covers.js";
 import { dedupeWorks, normalizeAuthor } from "./discover.js";
 
@@ -40,6 +41,7 @@ export function bookFromOpenLibraryData(rec, isbnHint = "") {
   const cover =
     (rec.cover && (rec.cover.large || rec.cover.medium || rec.cover.small)) ||
     (isbn.isbn ? openLibraryCover(isbn.isbn, "L") : "");
+  const series = seriesFromCatalog(rec, rec.title);
   return blankBook({
     title: rec.title || "",
     authors: names(rec.authors),
@@ -53,8 +55,28 @@ export function bookFromOpenLibraryData(rec, isbnHint = "") {
     tags: names(rec.subjects).slice(0, 8),
     description: textOf(rec.notes) || textOf(rec.description) || "",
     workKey: (rec.works && rec.works[0] && rec.works[0].key) || "",
+    seriesName: series.seriesName,
+    seriesNumber: series.seriesNumber,
     source: "openlibrary",
   });
+}
+
+function seriesFromCatalog(rec, title) {
+  const hinted = parseSeriesHint(title);
+  const raw = rec?.series;
+  if (Array.isArray(raw) && raw.length) {
+    const first = raw[0];
+    if (typeof first === "string") {
+      const parsed = parseSeriesHint(`${title} (${first})`);
+      return { seriesName: first.replace(/,\s*#.*$/, "").trim(), seriesNumber: parsed.seriesNumber || hinted.seriesNumber };
+    }
+    return {
+      seriesName: first.name || first.series || hinted.seriesName,
+      seriesNumber: String(first.position || first.number || hinted.seriesNumber || ""),
+    };
+  }
+  if (typeof raw === "string" && raw.trim()) return { seriesName: raw.trim(), seriesNumber: hinted.seriesNumber };
+  return hinted;
 }
 
 export function bookFromSearchDoc(doc) {
@@ -77,6 +99,8 @@ export function bookFromSearchDoc(doc) {
     pageCount: doc.number_of_pages_median || "",
     tags: (doc.subject || []).slice(0, 8),
     workKey: doc.key || "",
+    seriesName: parseSeriesHint(doc.title).seriesName,
+    seriesNumber: parseSeriesHint(doc.title).seriesNumber,
     source: "openlibrary",
   });
 }
@@ -147,6 +171,8 @@ async function lookupOpenLibrary(code, isbn) {
     pageCount: edition.number_of_pages || "",
     tags: (edition.subjects || []).slice(0, 8),
     workKey: workKey || "",
+    seriesName: seriesFromCatalog(edition, edition.title).seriesName,
+    seriesNumber: seriesFromCatalog(edition, edition.title).seriesNumber,
     source: "openlibrary",
   });
   book.description = await fetchOpenLibrarySynopsis(book);

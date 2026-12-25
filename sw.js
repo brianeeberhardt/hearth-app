@@ -1,11 +1,16 @@
-const CACHE = "hearth-v4";
+const CACHE = "hearth-v11";
 const PRECACHE = [
   "./",
   "./index.html",
   "./styles.css",
+  "./splash.css",
   "./app.js",
+  "./js/splash.js",
+  "./js/series.js",
+  "./js/bookstore.js",
+  "./js/backupNudge.js",
+  "./assets/hearth-splash-poster.jpg",
   "./manifest.json",
-  "./icons/icon.svg",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -19,6 +24,8 @@ const PRECACHE = [
   "./js/scanner.js",
   "./js/ada.js",
   "./js/discover.js",
+  "./js/coverScan.js",
+  "./vendor/tesseract.min.js",
 ];
 
 self.addEventListener("install", (event) => {
@@ -35,6 +42,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (req.headers.has("range") || url.pathname.endsWith(".mp4")) return;
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetched = fetch(req)

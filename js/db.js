@@ -3,6 +3,7 @@ import {
   blankPerson,
   defaultSettings,
   migrateLegacyBook,
+  normalizeBook,
   today,
   uid,
 } from "./model.js";
@@ -166,7 +167,7 @@ export async function loadLibrary() {
     }
   }
 
-  return { books, people, loans, settings };
+  return { books: books.map((b) => normalizeBook(b)), people, loans, settings };
 }
 
 export function migrateLegacyLibrary(legacy) {
@@ -208,7 +209,15 @@ export async function saveBook(book) {
   return book;
 }
 
+export async function deleteLoan(id) {
+  await del("loans", id);
+}
+
 export async function deleteBook(id) {
+  const loans = await getAll("loans");
+  for (const loan of loans.filter((item) => item.bookId === id)) {
+    await del("loans", loan.id);
+  }
   await del("books", id);
 }
 
@@ -249,6 +258,10 @@ export async function mergeIntoLibrary(partial) {
 
 export async function clearSampleBooks(books) {
   const sampleIds = books.filter((b) => b.isSample).map((b) => b.id);
+  const loans = await getAll("loans");
+  for (const loan of loans.filter((item) => sampleIds.includes(item.bookId))) {
+    await del("loans", loan.id);
+  }
   for (const id of sampleIds) await del("books", id);
   return sampleIds;
 }

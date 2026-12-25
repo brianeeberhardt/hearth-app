@@ -191,27 +191,73 @@ function shelfToStatus(shelf) {
   return null;
 }
 
+export function normalizeImportIsbn(raw) {
+  return String(raw || "")
+    .replace(/^=+/, "")
+    .replace(/["'=]/g, "")
+    .replace(/[^0-9Xx]/g, "")
+    .toUpperCase();
+}
+
+export function detectCsvKind(text) {
+  const rows = parseCsv(text);
+  const headers = (rows[0] || []).map((h) => String(h || "").trim().toLowerCase());
+  if (headers.includes("exclusive shelf") || headers.includes("my rating") || headers.includes("book id")) return "goodreads";
+  if (headers.includes("isbn/uid") || headers.includes("read status") || headers.includes("star rating")) return "storygraph";
+  return "hearth";
+}
+
+function normalizeImportDate(raw) {
+  const s = String(raw || "").trim();
+  const m = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (!m) return s;
+  return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+}
+
+function bookKey(book) {
+  const isbn = normalizeImportIsbn(book.isbn13 || book.isbn || book.isbn10);
+  if (isbn) return "isbn:" + isbn;
+  const title = String(book.title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const author = String((book.authors || [])[0] || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return `ta:${title}|${author}`;
+}
+
 export function csvToBooks(text) {
   const rows = parseCsv(text);
   if (rows.length < 2) return [];
   const map = headerIndex(rows[0]);
+  const kind = detectCsvKind(text);
   const books = [];
   for (const row of rows.slice(1)) {
     const title = col(row, map, ["Title", "title"]);
     if (!title) continue;
-    const isbnRaw = col(row, map, ["ISBN13", "ISBN 13", "ISBN", "isbn13", "isbn"]);
-    const isbn = normalizeIsbn(isbnRaw.replace(/[=']/g, ""));
-    const exclusive = col(row, map, ["Exclusive Shelf", "Bookshelf", "Reading Status", "Ownership"]);
+    const isbnRaw = col(row, map, ["ISBN13", "ISBN 13", "ISBN/UID", "ISBN", "isbn13", "isbn"]);
+    const cleaned = normalizeImportIsbn(isbnRaw);
+    const isbn = normalizeIsbn(cleaned);
+    const exclusive = col(row, map, ["Exclusive Shelf", "Read Status", "Bookshelf", "Reading Status", "Ownership"]);
     const mapped = shelfToStatus(exclusive) || { ownership: "owned", readingStatus: "tbr" };
     const ownershipRaw = col(row, map, ["Ownership"]).toLowerCase();
-    const readingRaw = col(row, map, ["Reading Status"]).toLowerCase();
+    const readingRaw = col(row, map, ["Reading Status", "Read Status"]).toLowerCase();
+    const ownedFlag = col(row, map, ["Owned?"]).toLowerCase();
+    let ownership = ["owned", "borrowed", "wishlist"].includes(ownershipRaw) ? ownershipRaw : mapped.ownership;
+    if (ownedFlag === "no" || ownedFlag === "false") ownership = "wishlist";
+    if (ownedFlag === "yes" || ownedFlag === "true") ownership = ownership === "wishlist" ? "owned" : ownership;
+    const readingStatus = ["tbr", "reading", "read", "dnf", "none"].includes(readingRaw)
+      ? readingRaw
+      : shelfToStatus(readingRaw)?.readingStatus || mapped.readingStatus;
     const book = blankBook({
       title,
       authors: col(row, map, ["Author", "Authors", "Author l-f"])
         .split(/,|&| and /)
         .map((s) => s.trim())
         .filter(Boolean),
-      isbn: isbn.isbn || isbnRaw.replace(/[^0-9Xx]/g, ""),
+      isbn: isbn.isbn || cleaned,
       isbn10: isbn.isbn10,
       isbn13: isbn.isbn13,
       year: col(row, map, ["Year", "Year Published", "Original Publication Year"]),
@@ -226,21 +272,40 @@ export function csvToBooks(text) {
       seriesName: col(row, map, ["Series"]),
       seriesNumber: col(row, map, ["Series Number"]),
       conditionNotes: col(row, map, ["Condition"]),
-      ownership: ["owned", "borrowed", "wishlist"].includes(ownershipRaw) ? ownershipRaw : mapped.ownership,
-      readingStatus: ["tbr", "reading", "read", "dnf", "none"].includes(readingRaw) ? readingRaw : mapped.readingStatus,
+      ownership,
+      readingStatus: ownership === "wishlist" && readingStatus === "tbr" ? "none" : readingStatus,
       progressPage: col(row, map, ["Progress Page"]),
       progressPercent: col(row, map, ["Progress Percent"]),
-      dateFinished: col(row, map, ["Date Finished", "Date Read"]),
-      rating: clampRating(col(row, map, ["My Rating", "Rating"])),
+      dateFinished: normalizeImportDate(col(row, map, ["Date Finished", "Date Read", "Last Date Read"])),
+      rating: clampRating(col(row, map, ["My Rating", "Star Rating", "Rating"])),
       favorite: /^(y|yes|true|1)$/i.test(col(row, map, ["Favorite"])),
       review: col(row, map, ["Review", "My Review"]),
       notes: col(row, map, ["Notes", "Private Notes"]),
-      dateAdded: col(row, map, ["Date Added"]) || today(),
-      source: "csv",
+      dateAdded: normalizeImportDate(col(row, map, ["Date Added"])) || today(),
+      source: kind === "hearth" ? "csv" : kind,
     });
     books.push(book);
   }
   return books;
+}
+
+export function importCsvIntoLibrary(currentBooks, incomingBooks) {
+  const books = (currentBooks || []).slice();
+  const seen = new Set(books.map(bookKey));
+  let imported = 0;
+  let skipped = 0;
+  for (const raw of incomingBooks || []) {
+    const book = { ...blankBook(), ...raw };
+    const key = bookKey(book);
+    if (seen.has(key)) {
+      skipped++;
+      continue;
+    }
+    seen.add(key);
+    books.push(book);
+    imported++;
+  }
+  return { books, imported, skipped };
 }
 
 export function mergeLibrary(current, incoming) {

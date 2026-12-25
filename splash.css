@@ -1,0 +1,71 @@
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #14110e;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  opacity: 1;
+  transition: opacity 650ms ease-out;
+}
+.splash[hidden] { display: none !important; }
+.splash.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+.splash-video,
+.splash-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  background: #14110e;
+}
+.splash-poster-fallback[hidden],
+.splash-video[hidden] { display: none !important; }
+.splash-skip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + var(--safe-b));
+  transform: translateX(-50%);
+  z-index: 2;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 199, 154, 0.38);
+  background: rgba(20, 17, 14, 0.62);
+  color: var(--gold-2);
+  font-family: Fraunces, Georgia, serif;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+.splash.is-reduced .splash-video { display: none; }
+
+html.splash-open,
+body.splash-open { overflow: hidden; }
+
+@media (min-width: 900px), (min-width: 720px) and (orientation: landscape) {
+  .splash {
+    background:
+      radial-gradient(ellipse 70% 80% at 50% 50%, rgba(20, 17, 14, 0.15), rgba(8, 6, 5, 0.92) 78%),
+      #14110e;
+  }
+  .splash-video,
+  .splash-poster {
+    width: min(100vw, calc(100vh * 9 / 16));
+    height: 100%;
+    max-height: 100vh;
+    object-fit: contain;
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash { transition-duration: 400ms; }
+}
