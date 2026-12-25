@@ -55,12 +55,17 @@ async function skipSplash(page) {
 }
 
 async function closeSheet(page) {
-  const open = await page.locator("#sheet.open").count();
-  if (!open) return;
-  const closer = page.locator("#sheet.open [data-act=close]").first();
-  if (await closer.count()) await closer.click({ force: true });
-  else await page.locator("#sheet").click({ position: { x: 10, y: 10 }, force: true });
-  await page.waitForFunction(() => !document.getElementById("sheet")?.classList.contains("open"), null, { timeout: 3000 });
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (await page.locator("#sheet.open").count()) {
+      const closer = page.locator("#sheet.open [data-act=close]").first();
+      if (await closer.count()) await closer.click({ force: true });
+      else await page.locator("#sheet").click({ position: { x: 10, y: 10 }, force: true });
+      await page.waitForFunction(() => !document.getElementById("sheet")?.classList.contains("open"), null, { timeout: 3000 }).catch(() => {});
+    }
+    await delay(150);
+    if (!(await page.locator("#sheet.open").count())) return;
+  }
+  throw new Error("Sheet stayed open");
 }
 
 async function go(page, view) {
@@ -706,6 +711,7 @@ async function run() {
       await edit.click();
       await page.fill("#quoteText", "A better line");
       await page.locator("[data-act=save-quote]").click();
+      await page.waitForSelector("text=A better line");
     } else {
       throw new Error("No control to edit a saved quote");
     }
@@ -716,6 +722,7 @@ async function run() {
     const del = page.locator("[data-act=delete-quote]").first();
     if (!(await del.count())) throw new Error("No control to delete a saved quote");
     await del.click();
+    await page.waitForFunction(() => !/A better line/.test(document.getElementById("sheetBody")?.innerText || ""));
     await page.reload({ waitUntil: "networkidle" });
     await waitReady(page);
     await openBook(page, "Quote Book");

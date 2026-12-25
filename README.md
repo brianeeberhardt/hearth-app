@@ -27,6 +27,7 @@ Hearth is a static site. It needs no server, no account, and no API keys. Catalo
 - Ask Ada in ordinary language: “short fantasy under 350 pages”, “unread by Novik”, “overdue”, “next in series”.
 - Research an author for a full bibliography, and ask for books like the one in hand. Missing titles can go straight to Wishlist or TBR.
 - Store everything in IndexedDB so hundreds of books and cover photos fit comfortably offline.
+- Open Help (`?`) from any tab, or How to Use Hearth on the Data tab, for a short guide to cataloging, bookstore checks, series, loans, Ada, and backups.
 
 ## Backup and transfer
 
